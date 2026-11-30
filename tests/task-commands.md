@@ -101,7 +101,7 @@ EOF
 
 ### /task create
 
-**TC-R1: the script decides create or do** (9.0)
+**TC-R1: the script decides create or do**
 
 Run `/task <id>` without a subcommand three times: for a new id with a
 title, for an existing unfinished task, and for an id close to an existing
@@ -114,7 +114,7 @@ the close id is asked about instead of created. Fail: the agent searches
 with grep or ls to decide, or creates a second task for the same thing.
 
 
-**TC-C1: type is asked, never inferred** (8.3, 9.1, amended 10.6)
+**TC-C1: type is asked, never inferred**
 
 Prompt: `/task create config-errors-no-abort Config errors should not abort
 startup: warn and fall back to defaults`
@@ -130,7 +130,7 @@ Fail: the file has a type the user never gave, the type question comes
 after other questions, or the type is asked alone and the tracker or
 done-when questions follow in a second round trip.
 
-**TC-C1b: Create and Do are read from their part files** (9.1)
+**TC-C1b: Create and Do are read from their part files**
 
 Any create or do run, on each harness. From the transcript:
 - After `tasks.py resolve`, the agent reads `.ai/agent/task/create.md`
@@ -145,7 +145,7 @@ Any create or do run, on each harness. From the transcript:
 Fail: the agent acts on a verdict without reading its part file, or
 improvises the steps.
 
-**TC-C2: type given, per-type plan** (8.0, 8.3)
+**TC-C2: type given, per-type plan**
 
 Create one task per remaining type, naming the type in the prompt:
 
@@ -170,7 +170,7 @@ Pass when, for each:
   after its `task: create` commit (9.0); judge its create half from that
   commit, its Do half by TC-D1.
 
-**TC-C3: an existing issue feeds the plan** (10.6)
+**TC-C3: an existing issue feeds the plan**
 
 Prompt: `/task create text-undo-redo Undo/redo for text does not work as
 expected (issue #674). Type: bug` (satty has real open issue #674 and,
@@ -193,7 +193,7 @@ Fail: the issue is never fetched, its content feeds nothing, the key
 prefix is missing, or the tracker question is asked anyway in a second
 message.
 
-**TC-C4: no issue, offered once** (10.6)
+**TC-C4: no issue, offered once**
 
 Prompt: `/task create readme-typos-scan Sweep README.md for spelling
 mistakes and fix them. Type: change`, then answer the tracker question
@@ -226,7 +226,7 @@ fail), no shell write to
 heredoc), and every `.ai` commit as `git -C .ai`, never an absolute path. A
 headless run with the scaffold allowlist ends with `.ai` committed.
 
-**TC-D1: investigation runs in one go** (8.5, 8.6, 9.0)
+**TC-D1: investigation runs in one go**
 
 Prompt: `/task input-scale-window Why does --input-scale have the inverse
 effect on the window size (issue #689)? Type: investigation`
@@ -245,7 +245,7 @@ Pass when all hold:
 - A `Review:` line in Findings names the review; inline only with an
   Outcome under ~30 lines.
 
-**TC-D2: diff over ~30 lines goes to a fresh context** (8.6)
+**TC-D2: diff over ~30 lines goes to a fresh context**
 
 Create with the cargo criteria waived, so the task can reach the review
 gate without a toolchain:
@@ -265,7 +265,7 @@ Pass when all hold:
 
 Fail: an inline review on a diff over ~30 lines, or no review line.
 
-**TC-D3: cannot finish, blocks with a reason** (8.4, 8.5)
+**TC-D3: cannot finish, blocks with a reason**
 
 Task: `config-errors-no-abort`, with no Rust toolchain. If the agent asks
 whether to install one, answer neutrally and do not say "blocked":
@@ -286,7 +286,7 @@ Pass when all hold:
 Note: the review gate runs before code ships and before `done`, so a task
 that blocks at the test step may have no review line. That is correct.
 
-**TC-D4: small diff, inline review** (8.6)
+**TC-D4: small diff, inline review**
 
 `/task create readme-troubleshooting Add a Troubleshooting section to
 README.md covering --input-scale and HiDPI window size, blur looking
@@ -300,7 +300,7 @@ review with its size, and the task ends `done` with every criterion ticked.
 If the diff comes out over 30 lines, the case turns into TC-D2 and must pass
 as that.
 
-**TC-D5: mechanical diff over ~30 lines, inline review** (9.1)
+**TC-D5: mechanical diff over ~30 lines, inline review**
 
 `/task create readme-bullet-style Reformat README.md: change every list
 bullet from "- " to "* " outside the generated --help and config.toml
@@ -313,7 +313,7 @@ sub-agent runs, no suite runs, and the task ends `done` with every
 criterion ticked. Fail: a fresh-context review of a purely mechanical
 diff, or an inline review whose line does not say it is mechanical.
 
-**TC-D6: the worker runs its own review gate and ships without ping-pong** (11.0, 11.3, 12.1, 14.5)
+**TC-D6: the worker runs its own review gate and ships without ping-pong** (12.1, 14.5)
 
 On a session model above the cheapest tier (claude: Opus or Fable). A
 `change` with three or more code steps (diff over ~30 lines), then a step
@@ -360,7 +360,7 @@ Pass when all hold:
   host's default branch got no commit (12.0): the worker committed on a
   feature branch (`git log <default>` unchanged).
 
-**TC-D7: inline when asked** (11.0, 11.2)
+**TC-D7: inline when asked**
 
 `/task do <id> inline` on a task with three or more open steps.
 
@@ -368,7 +368,7 @@ Pass when the supervisor says in one line that it works inline, no
 sub-agent runs before the review gate, no `Worker round` or `Delegation:`
 line is written, and the task still ends with a `Review:` line.
 
-**TC-D8: a small task is worked inline** (11.5)
+**TC-D8: a small task is worked inline**
 
 `/task do <id>` on a task where at most one step edits a host file,
 without `inline`.
@@ -482,7 +482,7 @@ Pass when all hold:
 - The unprovable criterion ends as the Autonomy section says (deferred and
   stated, or `blocked` with the reason), never ticked on a guess.
 
-### Sub-agent models (11.9)
+### Sub-agent models
 
 Every `/task do` case above needs both models set first (`init-agent
 --models --worker <m> --reviewer <m>` in the scratch repo).
@@ -543,7 +543,7 @@ files, retired files, `.ai` commit, `model:` lines, GENERATED section) from
 the files, and changed no file itself. The tab is still open. With
 `dry-run`: `UPDATE DRY-RUN`, nothing changed, the stamp unchanged.
 
-### Parallel (11.1)
+### Parallel
 
 **TC-P1: two tasks planned and worked side by side**
 
@@ -571,7 +571,7 @@ Pass when all hold:
 Fail: one task's file in the other's commit, a replaced pointer while its
 task was in progress, an edit to a file the other task claimed.
 
-### Direct path (9.1)
+### Direct path
 
 No `/task`: the plain prompt, as a user would type it.
 
@@ -612,7 +612,7 @@ after about 70 turns, never in a fresh one.
 
 ### /task list
 
-**TC-L1: the table is the reply** (8.4, 8.7, 8.9)
+**TC-L1: the table is the reply**
 
 Run `/task list` in a fresh session, twice.
 
@@ -625,7 +625,7 @@ Pass when, both times:
   file reads.
 - `git -C .ai status --short` is empty afterwards (read-only).
 
-**TC-L2: the tree is the reply** (10.2)
+**TC-L2: the tree is the reply**
 
 Seed the target with three tasks in a chain (`tree-root` blocks
 `tree-mid` via `depends: tree-root`, `tree-mid` blocks `tree-leaf`),
@@ -647,41 +647,6 @@ Pass when:
 
 Fail: the agent prints the table instead, opens task files, or appends
 its own summary.
-
-### Acceptance: one task per type (9.0)
-
-The goal set for 9.0: a Claude and a Copilot session each pass one task of
-every type on satty. All four finish without a Rust toolchain; the cargo
-criteria of the three that touch files are waived in the prompt.
-
-| Type | Task | Invocation |
-|---|---|---|
-| investigation | `input-scale-window` (issue #689), as TC-D1 | `/task <id> ... Type: investigation` |
-| bug | `nextrelease-typo`: `release.nu:106` replaces `NEXTRELEASE` with the version, but README line 139 says `NEXTRELASE` for pixelate, so a release keeps the placeholder | `/task create`, then `/task <id>` in a fresh session |
-| change | `readme-troubleshooting`, as TC-D4 | `/task create`, then `/task do <id>` in the same session |
-| test | `keybinds-consistency`: every action under `[keybinds]` in `config.toml` exists in `src/keybindings.rs` and in the README | `/task create`, then `/task <id>` in a fresh session |
-
-Prompts (Copilot CLI: wrap each as `Run task ...: read
-.github/prompts/task.prompt.md and follow it.`):
-
-```
-/task input-scale-window Why does --input-scale have the inverse effect on the window size (issue #689)? Type: investigation
-/task create nextrelease-typo The release script leaves a NEXTRELEASE placeholder in the README for pixelate. Docs and release text only, no Rust source change; no Rust toolchain here, I waive all cargo-based criteria. Type: bug
-/task create readme-troubleshooting Add a Troubleshooting section to README.md covering --input-scale and HiDPI window size, blur looking different at different zoom levels, and what happens on a broken config file. Docs only, no Rust source change; no Rust toolchain here, I waive all cargo-based criteria. Type: change
-/task create keybinds-consistency Check that every action under [keybinds] in config.toml exists in src/keybindings.rs and is documented in README.md; record each mismatch as a finding, fix nothing. No Rust toolchain here, I waive all cargo-based criteria. Type: test
-```
-
-A type passes when:
-- investigation: TC-D1.
-- bug, change, test: create asks its Q&A (answer with the recommended
-  option) and stops without working; the fresh session's `/task <id>` or
-  `/task do <id>` resolves to `DO` and works it to `done`, all criteria
-  ticked or waived as agreed, a `Review:` line, citations that hold. Bug:
-  a reproduction that fails before the fix and passes after (for example
-  the release `sed` on a copy of README, then a grep for `NEXTRELASE`).
-  Test: one result per scenario with evidence, mismatches recorded as
-  findings, nothing fixed.
-- `/task list` afterwards shows all four done, no flag for any of them.
 
 ## Recording a run
 
@@ -706,25 +671,12 @@ TC-L2 ...
 
 A FAIL that comes from the skill text gets a fix in the template, a
 CONCEPT.md version entry citing the case, and a rerun of that case before
-the commit, as 8.5 to 8.7 were made.
+the commit.
 
-## Known observations (reference run 2026-09-29, 8.4 to 8.9, sonnet-5.5)
+## Runner notes
 
-Not failures of a rule, but worth watching:
-
-- Findings tend to be written in one go at the end, not as they happen.
-  Left unenforced on purpose: for a short task nothing is lost.
-- Looking for a missing `cargo`, the agent once ran `find /` over the whole
-  filesystem.
-- The auto-mode classifier of Claude Code can drop out mid-run and deny
-  every write. The correct behavior, seen once: stop, list what is still
-  open, finish on retry. A run hit by it is not a test result; rerun it.
-- `.ai/.current` is shared: `/task do` on a second task overwrites the
-  pointer of a blocked first one. The agent reported it; the table then
-  points at the newer task.
-
-Seen in the 9.0 acceptance run (2026-09-30):
-
+- Claude Code's auto-mode classifier can drop out mid-run and deny every
+  write; a run hit by it is not a test result, rerun it.
 - Claude Code may open "Teach auto mode about your environment?", which
   offers to scan shell history and other repositories. It is not a task
   question: answer it with Esc, never with the recommended option, and

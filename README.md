@@ -105,21 +105,13 @@ update itself.
 
 Before touching anything it commits `.ai` and copies the host-repo framework
 files to `.ai/agent/.update-backup/`, so the whole update is revertable. It
-commits `.ai` itself and leaves host-repo changes for you to review.
-
-**Scaffolds older than the update skill** (built before framework 5.14) have
-none to run. Bootstrap it once with `init-agent --bootstrap-update` in the
-project: that writes the skill and a stamp, detects the harness itself, and
-touches nothing else. Then run `/framework-update` as above. Do **not** re-run
-plain `init-agent` to
-update an existing scaffold: it overwrites framework files whole, so it
-discards rules you appended to AGENTS.md and permissions you added to
-`.claude/settings.json`, and it cannot retire files the framework has
-dropped.
-
-A plain re-run of `init-agent` regenerates framework files if you confirm the
-overwrite prompt (or pass `-y`), but it cannot merge or retire, which is why
-`/framework-update` exists.
+commits `.ai` itself and leaves host-repo changes for you to review. Do
+**not** re-run plain `init-agent` to update an existing scaffold: a plain
+re-run regenerates framework files if you confirm the overwrite prompt (or
+pass `-y`), which discards rules you appended to AGENTS.md and permissions
+you added to `.claude/settings.json`, and cannot merge or retire dropped
+files. (The command is named `/framework-update` rather than `/update` so no
+harness reserves it.)
 
 **Switching harness** (say claude to copilot) is not an update either: the
 entry files are pure framework output with nothing to merge, so the CLI does
@@ -621,26 +613,6 @@ inheriting the session's model.
 - `/framework-update` keeps your `model:` lines.
 - On Claude Code, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` in your environment
   overrides the files; the framework cannot see it.
-
-## Hermes (dropped in 10.0)
-
-Framework 10.0 no longer renders the Hermes harness. A scaffold built for
-it keeps working as it is, but init and `/framework-update` will not
-regenerate it. Move it to a supported harness with
-`init-agent --harness claude` (or `copilot`, or `opencode`): the switch retires every
-`.agents/` file the version stamp recorded into
-`.ai/agent/.harness-backup/hermes/` and keeps notes, tasks and the project
-context. Init cannot reach outside the repository, so once no project uses
-Hermes, remove the `llm-agent-hook` entries from `~/.hermes/config.yaml`
-and `~/.hermes/agent-hooks/llm-agent-hook.py` yourself.
-
-The command name `/framework-update` dates from Hermes, which reserves
-`/update`. It stays, because renaming a command breaks every existing
-project, and a name that collides with a harness built-in is still renamed
-on every harness, not only the one that reserves it.
-
-`AGENTS.md` and everything under `.ai/` are identical for all harnesses;
-only the entry files differ.
 
 ## What init creates
 

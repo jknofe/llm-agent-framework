@@ -8,10 +8,9 @@ themselves.
 
 ## Layer 1: Mechanical checks (code changes, <1 min; docs only: check_templates alone)
 
-0. **Template properties and bootstrap**
+0. **Template properties and unit suites**
    ```bash
    python3 tests/check_templates.py
-   python3 tests/test_bootstrap_update.py
    python3 tests/test_harness_switch.py
    python3 tests/test_tasks_table.py
    python3 tests/test_git_guard.py
@@ -83,24 +82,19 @@ themselves.
    tasks (own pointers, `claim` refusals, resume, the list marks). Agent behavior of
    `/task` is covered by [tests/task-commands.md](tests/task-commands.md),
    run after changing it.
-   The third scaffolds one harness, switches to another, and checks that the
-   old command set is gone, that a user-added skill next to it is not, that
-   retired files land in the backup, and that a switch is never silent. It
-   also builds a hermes scaffold with the 9.0 generator from git history
-   and checks that init refuses hermes, prints the way off it, and that the
-   switch retires every hermes file (skipped on a shallow clone).
-   The second builds real v5.12/v5.13 scaffolds from this repo's git history
-   and checks that `--bootstrap-update` delivers `/framework-update`, stamps
-   `framework_version: null`, and modifies nothing else. It skips cleanly on a
-   shallow clone.
-   Asserts no orphaned template, every declared slot filled, no `${...}` left
-   in any rendered artifact, rendered tools parse as Python, rendered settings
-   parse as JSON, no em dash in a template (CONCEPT.md section 8), the same
-   command names on every harness, and AGENTS.md under 700
-   words before its generated section on every harness (CONCEPT.md
-   section 36) with no leftover text describing the retired overview digest.
-   `safe_substitute` leaves a mistyped slot in place silently, so the slot
-   check is the only thing between a typo and a broken scaffold.
+   The harness-switch test scaffolds one harness, switches to another, and
+   checks that the old command set is gone, that a user-added skill next to
+   it is not, that retired files land in the backup, and that a switch is
+   never silent.
+   `check_templates.py` asserts no orphaned template, every declared slot
+   filled, no `${...}` left in any rendered artifact, rendered tools parse
+   as Python, rendered settings parse as JSON, no em dash in a template
+   (CONCEPT.md section 8), the same command names on every harness, and
+   AGENTS.md under 730 words before its generated section on every harness
+   (CONCEPT.md sections 36, 72, 97) with no leftover text describing retired
+   pre-10.0 artifacts. `safe_substitute` leaves a mistyped slot in place
+   silently, so the slot check is the only thing between a typo and a broken
+   scaffold.
 1. **Syntax**
    ```bash
    python3 -c "import ast; ast.parse(open('init_agent.py').read())"
@@ -141,13 +135,6 @@ themselves.
    artifacts must stay ecosystem-neutral; named linters are allowed only as
    diverse example lists.
 
-## Harness benchmark (optional, on request)
-
-`tests/harness-benchmark.md` compares Claude Code and OpenCode on the same
-satty tasks, models and effort, with the scripts in `tests/harness-bench/`.
-It writes only outside the repository and is not part of any gate; run it
-when a harness or model question needs numbers.
-
 ## Layer 2: Agent behavior (behavior changes)
 
 Run the affected cases of [tests/task-commands.md](tests/task-commands.md)
@@ -160,7 +147,6 @@ case, and a rerun of that case before the commit.
 Judge a run from the task files, the `.ai` git log and the session
 transcript, never from the agent's own summary.
 
-The earlier benchmark rounds (fixed runbook, sequence and constraint rounds,
-Docker gates) were removed on 2026-09-29 after the measurement program was
-halted. Their results are summarized in CONCEPT.md Part II, which also says
-how to restore the files from git history.
+Retired benchmarks live in git history: `benchmarks/` at commit `3fe749a` and
+`tests/harness-bench/` (`tests/harness-benchmark.md`) at commit `6bd2e92`.
+Their results are summarized in CONCEPT.md Part II.

@@ -243,16 +243,8 @@ def check_budget():
     """CONCEPT sections 36 and 38: the always-loaded file carries
     requirements, not an overview. Measured on the rendered file, before the
     generated section, on every harness; the copilot CLI note is the largest
-    variant. The second half catches prose that still describes the pre-6.0
-    digest, the map leaf 7.0 stopped generating, or a retired command
-    (8.0 retired /spec and /build together with `.ai/changes/`).
-
-    `notes/map.md` is exempt in one place: the /framework-update body has to
-    name the leaf to say it must not be deleted. That is checked below rather
-    than waived, so a map instruction cannot creep back in anywhere else.
-    The same holds for `.ai/changes/`: only the update body, which migrates
-    it, may name it.
-    """
+    variant. Also guards against prose that names retired pre-10.0 artifacts
+    or commands."""
     for harness in HARNESSES:
         text = content.render_agents_md("p", "d", harness)
         pre = text.split("<!-- BEGIN GENERATED")[0]
@@ -261,28 +253,14 @@ def check_budget():
             fail("budget", f"{harness} AGENTS.md is {words} words before the "
                            "generated section (max 730)")
     for label, text in rendered_artifacts():
-        # "module map" is not banned outright: the templates say "no module
-        # map" to forbid one, and the update body has to name the retired
-        # leaf. What is banned is the path, which only an instruction to
-        # write or read the leaf would contain.
-        for stale in ("1500 tokens", "small profile", "small-profile",
-                      "re-initializing as large", "size-profile",
-                      "/tidy-up", "/import-kb", "/import-agent"):
-            if stale in text:
-                fail("budget", f"{label}: still says '{stale}'")
-        if "notes/map.md" in text and not label.endswith(
-                "skill:framework-update"):
-            fail("budget", f"{label}: names notes/map.md, retired as "
-                           "framework output in 7.0")
-        migrates = label.endswith("skill:framework-update")
-        for retired in ("`/spec", "`/build", "spec.md", ".ai/changes"):
-            if retired in text and not migrates:
-                fail("budget", f"{label}: still names {retired!r}, retired "
-                               "in 8.0")
-        for retired in ("/task-create", "/task-do", "/task-list-all"):
-            if retired in text and not migrates:
-                fail("budget", f"{label}: still names {retired!r}, folded "
-                               "into /task in 9.0")
+        for retired in ("1500 tokens", "small profile", "small-profile",
+                        "re-initializing as large", "size-profile",
+                        "/tidy-up", "/import-kb", "/import-agent",
+                        "notes/map.md", "`/spec", "`/build", "spec.md",
+                        ".ai/changes", "/task-create", "/task-do",
+                        "/task-list-all"):
+            if retired in text:
+                fail("budget", f"{label}: still names retired {retired!r}")
 
 
 def check_worker_files():
