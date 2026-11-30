@@ -10,6 +10,7 @@ must get "hello" back; a model that cannot be used that way is not saved.
 Claude Code and OpenCode have the test (sections 59 and 60); Copilot gets the
 line and a note until its headless sub-agent call is verified."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -132,18 +133,51 @@ def opencode_test(root: Path, role: str, value: str) -> tuple:
     model the sub-agent ran on, which must be the one the file names. Both
     sessions are deleted afterwards (the parent's deletes its children).
 
-    `--standalone`: the background service keeps the agent files it read
-    first and ran the sub-agent on the old model; a private server reads
-    them now. stdin closed: with it open, `opencode run` waits on it."""
+    `--standalone`: a private server reads the agent file now. stdin is
+    closed because `opencode run` waits on it otherwise. `--auto` lets the
+    headless check approve the requested subagent when permissions say ask;
+    a temporary policy blocks all other tools and keeps existing denials."""
     oc = opencode_bin()
     if not oc:
         return False, "the `opencode` command is not on PATH"
-    quiet = dict(cwd=root, capture_output=True, text=True,
-                 stdin=subprocess.DEVNULL)
+    base_env = os.environ.copy()
+    # OpenCode uses PWD for project discovery even when subprocess cwd differs.
+    base_env["PWD"] = str(root.resolve())
+    env = base_env.copy()
     try:
-        run = subprocess.run([oc, "run", "--standalone", "--format", "json",
+        overlay = json.loads(env.get("OPENCODE_CONFIG_CONTENT") or "{}")
+        if not isinstance(overlay, dict):
+            raise ValueError("config is not an object")
+        policies = overlay.get("policies", [])
+        if not isinstance(policies, list):
+            raise ValueError("policies is not a list")
+        experimental = overlay.get("experimental", {})
+        if not isinstance(experimental, dict):
+            raise ValueError("experimental is not an object")
+        legacy_policies = experimental.get("policies", [])
+        if not isinstance(legacy_policies, list):
+            raise ValueError("experimental policies is not a list")
+    except ValueError:
+        return False, "OPENCODE_CONFIG_CONTENT has invalid JSON or policies; " \
+                      "the model check cannot restrict tools"
+    guard = [{"action": "tool.use", "resource": "*", "effect": "deny"},
+             {"action": "tool.use", "resource": f"subagent:{role}",
+              "effect": "allow"}]
+    # Keep every existing hard denial after the exception: never widen policy.
+    denials = [p for p in policies + legacy_policies if isinstance(p, dict) and
+               p.get("action") == "tool.use" and p.get("effect") == "deny"]
+    # Normalize the deprecated policy key so its allows cannot follow the guard.
+    if "policies" in experimental:
+        overlay["experimental"] = {k: v for k, v in experimental.items()
+                                   if k != "policies"}
+    overlay["policies"] = policies + legacy_policies + guard + denials
+    env["OPENCODE_CONFIG_CONTENT"] = json.dumps(overlay)
+    quiet = dict(cwd=root, capture_output=True, text=True,
+                 stdin=subprocess.DEVNULL, env=base_env)
+    try:
+        run = subprocess.run([oc, "run", "--standalone", "--auto", "--format", "json",
                               prompt("opencode", role)],
-                             timeout=TEST_TIMEOUT, **quiet)
+                             timeout=TEST_TIMEOUT, **{**quiet, "env": env})
     except subprocess.TimeoutExpired:
         return False, f"no answer within {TEST_TIMEOUT} s"
     texts, child, parent, error = [], None, None, ""
@@ -188,9 +222,7 @@ def opencode_test(root: Path, role: str, value: str) -> tuple:
 
 
 def reload_opencode(root: Path):
-    """OpenCode's background server keeps the agent files it read first and
-    does not notice an edit; `opencode reload` makes it read them again
-    (CONCEPT.md section 60)."""
+    """Ask OpenCode's background server to reload after the model changes."""
     oc = opencode_bin()
     run = subprocess.run([oc, "reload"], cwd=root, capture_output=True,
                          text=True, stdin=subprocess.DEVNULL) if oc else None
@@ -198,8 +230,8 @@ def reload_opencode(root: Path):
         print("OpenCode's background server reloaded the agent files "
               "(`opencode reload`); `opencode debug agents` shows them.")
     else:
-        print("OpenCode's background server keeps the agent files it read "
-              "first: run `opencode reload` before the next /task do.")
+        print("OpenCode reloads agent files on change; if the models do not "
+              "appear, use `/reload` in that session.")
 
 
 def cmd_models(root: Path, args) -> int:
@@ -271,10 +303,11 @@ def cmd_models(root: Path, args) -> int:
             failed = True
             print(f"{role}: {value} FAILED, not saved. {detail}")
     if saved:
-        print("A running session read the agent files when it started: "
-              "restart it to use the new models.")
         if harness == "opencode":
             reload_opencode(root)
+        else:
+            print("A running session read the agent files when it started: "
+                  "restart it to use the new models.")
     # The exit status is the gate's: a run that leaves a role unset, even
     # one that set nothing at all, did not do its job.
     gate = root / TOOLS_DIR / "tasks.py"

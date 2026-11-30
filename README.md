@@ -575,8 +575,9 @@ inheriting the session's model.
   line to type (`/framework-models worker=haiku reviewer=sonnet` fills the
   names in). The line is `init-agent --models --worker <name> --reviewer
   <name>`, plus `--updater <name>` if you want one; in a terminal, `init-agent --models` alone asks for the names.
-  From a coding-agent session type it with `!` in front, then restart the
-  session: it read the agent files when it started. Names are written as
+  From a coding-agent session type it with `!` in front. Restart Claude Code
+  or Copilot sessions after changing the files. OpenCode reloads agent files
+  when they change. Names are written as
   your harness or provider uses them, so a model served through a proxy
   (`gpt-6.1-sol`) works; `inherit` is not a model.
 - **Turn limits:** each sub-agent file carries a limit against tool-call
@@ -587,14 +588,16 @@ inheriting the session's model.
 - **OpenCode names** are written as `opencode models` prints them,
   `<provider>/<model>`, optionally with a variant: `claude-agent/sonnet#medium`.
   Without one the sub-agent runs on the model's default variant, not the
-  session's. OpenCode's background server does not notice an edited agent
-  file; the tool runs `opencode reload` after saving, and `opencode debug
-  agents` shows what each agent resolved to.
+  session's. OpenCode watches agent files for changes; the tool also runs
+  `opencode reload` after saving, and `opencode debug agents` shows what each
+  agent resolved to.
 - **The test:** on Claude Code and OpenCode the tool starts a fresh headless
   session (`claude -p`, `opencode run`) that spawns each role as a
   sub-agent and expects "hello" back. On OpenCode it also reads the
   sub-agent's session back and fails unless it ran on exactly the name in
-  the file. A name that fails is not saved. On Copilot the line is written
+  the file. Its headless test approves the chosen sub-agent when a permission
+  would ask, blocks other tools, and respects explicit denials. A name that
+  fails is not saved. On Copilot the line is written
   without a test for now; check it with a small `/task do`.
 - **The check:** `/task do` first runs `python3 .ai/agent/tools/tasks.py
   models`. If either role has no model it refuses, changes nothing and says
