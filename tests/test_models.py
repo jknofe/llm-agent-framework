@@ -6,6 +6,7 @@ fails. The real sub-agent call needs a harness and a model; the scaffold
 runbook (tests/task-commands.md, TC-M1) covers it."""
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -156,8 +157,21 @@ def main():
                 out = json.dumps({"info": {"model": ran}})
             check(kw.get("stdin") == subprocess.DEVNULL,
                   f"opencode: stdin closed for {cmd[1:3]}")
+            check(kw.get("env", {}).get("PWD") == str(root.resolve()),
+                  f"opencode: environment matches target cwd for {cmd[1:3]}")
             if cmd[1] == "run":
                 check("--standalone" in cmd, "opencode: run is standalone")
+                check("--auto" in cmd, "opencode: headless run can approve asks")
+                config = json.loads(kw.get("env", {}).get(
+                    "OPENCODE_CONFIG_CONTENT", "{}"))
+                policies = config.get("policies", [])
+                check({"action": "tool.use", "resource": "*", "effect": "deny"}
+                      in policies, "opencode: model check denies other tools")
+                role = next((name for name in const.ROLES
+                             if f"agent {name} and the prompt" in cmd[-1]), "")
+                check({"action": "tool.use", "resource": f"subagent:{role}",
+                       "effect": "allow"} in policies,
+                      f"opencode: model check permits only {role}")
             return subprocess.CompletedProcess(cmd, 0, out, "")
         return run, calls
 
@@ -192,6 +206,49 @@ def main():
                                               "claude-agent/nope")
         check(not ok and "Model unavailable" in detail,
               f"opencode: a failed spawn reports the tool error: {detail}")
+
+        # A temporary restriction must not discard inline configuration or
+        # turn an existing explicit denial into an approval.
+        prior_deny = {"action": "tool.use", "resource": "subagent:worker",
+                      "effect": "deny"}
+        legacy_deny = {"action": "tool.use", "resource": "subagent:*",
+                       "effect": "deny"}
+        legacy_allow = {"action": "tool.use", "resource": "*", "effect": "allow"}
+        prior = {"model": "p/parent", "policies": [prior_deny],
+                 "experimental": {"policies": [legacy_deny, legacy_allow],
+                                  "todo": True}}
+        run, _ = fake_opencode("SUBAGENT_REPLY: hello", done, haiku)
+
+        def preserving_run(cmd, **kw):
+            if cmd[1] == "run":
+                config = json.loads(kw["env"]["OPENCODE_CONFIG_CONTENT"])
+                check(config["model"] == "p/parent", "inline config preserved")
+                check(config["experimental"] == {"todo": True} and
+                      config["policies"].index(legacy_allow) <
+                      config["policies"].index({"action": "tool.use", "resource": "*",
+                                                "effect": "deny"}),
+                      "legacy policies run before the guard; other settings survive")
+                check(config["policies"][-2:] == [prior_deny, legacy_deny],
+                      "existing and legacy hard denials remain after the exception")
+                check({"action": "tool.use", "resource": "subagent:worker",
+                       "effect": "allow"} in config["policies"],
+                      "only the requested role is excepted")
+            return run(cmd, **kw)
+
+        with mock.patch.dict(os.environ, {"OPENCODE_CONFIG_CONTENT": json.dumps(prior)}), \
+             mock.patch.object(models.subprocess, "run", preserving_run):
+            models.opencode_test(root, "worker", "claude-agent/haiku")
+
+        with mock.patch.dict(os.environ, {"OPENCODE_CONFIG_CONTENT": "not JSON"}), \
+             mock.patch.object(models.subprocess, "run") as run:
+            ok, detail = models.opencode_test(root, "worker", "p/m")
+            check(not ok and "OPENCODE_CONFIG_CONTENT" in detail and not run.called,
+                  "invalid inline config fails closed before spawning")
+        with mock.patch.dict(os.environ, {"OPENCODE_CONFIG_CONTENT": '{"policies":{}}'}), \
+             mock.patch.object(models.subprocess, "run") as run:
+            ok, detail = models.opencode_test(root, "worker", "p/m")
+            check(not ok and "policies" in detail and not run.called,
+                  "invalid policy list fails closed before spawning")
     with mock.patch.object(models, "opencode_bin", return_value=None):
         ok, detail = models.opencode_test(root, "worker", "p/m")
     check(not ok and "not on PATH" in detail, "opencode: no binary")

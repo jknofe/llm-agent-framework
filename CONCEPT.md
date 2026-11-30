@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-11-26, v14.3.** The framework rests on four premises, stated in
+**State: 2026-11-30, v14.4.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -610,6 +610,10 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v14.4 (2026-11-30, OpenCode model checks under ask permissions, section 100.
+The headless check approves prompts only for the selected sub-agent, blocks
+other tools and preserves explicit policy denials.)
 
 v14.3 (2026-11-26, the work runs on what create settled, section 98.
 `/task create` asks, in its one dialog, what would otherwise stop the work
@@ -7205,3 +7209,30 @@ naming `opencode session export <id>`.
 every key a user adds to `.opencode/opencode.json`, a `compaction` block
 included, as before (section 88); its examples now name a model, MCP servers
 and sharing. Nothing in a scaffold changes, so no version bump.
+
+## 100. OpenCode model checks with ask permissions (2026-11-30, v14.4)
+
+**Observed.** `init-agent --models` in an OpenCode session with a wildcard
+`ask` permission rejected all three sub-agent checks: the nested headless
+`opencode run --standalone` cannot request permission. Repeating the command
+in the TUI did not make that nested run interactive. Each failed check
+restored the earlier model line.
+
+**Change.** The OpenCode check runs with `--auto` and an inline policy that
+denies all tool use except the role being tested. Existing hard denials remain
+in force, including those in the deprecated `experimental.policies` key.
+Existing inline configuration is kept; invalid JSON or policy shapes fail
+closed. `PWD` is set to the target project for each OpenCode subprocess:
+otherwise a caller in a different directory can make OpenCode load the wrong
+agents despite the subprocess working directory. No project or global
+permission file is changed. The setup no longer tells OpenCode users to
+restart: OpenCode reloads agent files on change.
+
+**Checked.** On OpenCode 2.4.2 with the wildcard ask rule, the worker on
+`github-copilot/gemini-4-carbon`, reviewer on `github-copilot/gemini-4-neon`
+and updater on `github-copilot/gemini-4-hydrogen` each returned `hello` and
+the exported child named the chosen model, both from the project directory
+and from another directory. An inline policy denying the reviewer made the
+check fail with `Blocked by configuration policy`. The offline test covers
+the scoped policy, existing denials, target `PWD`, invalid inline config and
+rollback.
