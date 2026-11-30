@@ -8,7 +8,7 @@ from datetime import date
 
 TODAY = date.today().isoformat()
 
-FRAMEWORK_VERSION = "14.5"
+FRAMEWORK_VERSION = "14.6"
 
 FRAMEWORK_JSON = ".ai/agent/framework.json"
 
@@ -61,16 +61,13 @@ SKILL_EFFORT = {"explore": "medium", "task": "medium",
 # permission list lacks it does not abort the invocation.
 SKILL_ALLOWED_TOOLS = {"framework-models": "tasks.py"}
 
-# The harnesses this generator renders. Hermes was the third until 10.0
-# (CONCEPT.md section 43); a scaffold still stamped `hermes` is recognized
-# only so init can switch it to one of these.
+# The harnesses this generator renders.
 HARNESSES = ["claude", "copilot", "opencode"]
 # Each harness's tool for asking the user a question in a dialog (CONCEPT.md
 # section 76). Claude Code's and Copilot's own prompts push theirs; OpenCode's
 # does not, so AGENTS.md names it.
 ASK_TOOL = {"claude": "AskUserQuestion", "copilot": "ask_user",
             "opencode": "question"}
-RETIRED_HARNESSES = {"hermes": ".agents/skills"}
 
 COPILOT_HOOKS_DIR = ".github/hooks"
 
@@ -91,8 +88,6 @@ HARNESS_ENTRY_PATHS = {
     "opencode": [f"{OPENCODE_DIR}/commands", f"{OPENCODE_DIR}/agents",
                  f"{OPENCODE_DIR}/plugins", f"{OPENCODE_DIR}/hooks",
                  f"{OPENCODE_DIR}/opencode.json"],
-    # Retired in 10.0, kept so a switch away from it reports leftovers.
-    "hermes": [".agents/skills", ".agents/hooks"],
 }
 
 # The sub-agents and where each harness keeps their agent files: the two of

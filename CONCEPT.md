@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-11-30, v14.5.** The framework rests on four premises, stated in
+**State: 2026-11-30, v14.6.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -346,9 +346,7 @@ renamed on **every** harness, which is why the update command is
 Hermes support, section 43).
 
 Switching harness is tooling, not an update: `init-agent --harness <name>`
-writes the new set and retires the recorded old one into a backup. It is
-also the only path a scaffold built for Hermes still has: init and the
-update refuse to render Hermes and print the switch instead.
+writes the new set and retires the recorded old one into a backup.
 
 Updating a scaffold is a merge, so the agent does it, not the CLI.
 `/framework-update` reads the version stamp, renders a pristine reference,
@@ -581,7 +579,7 @@ to that commit.
 | `constraint-sonnet5-medium-2026-09-14` | Does a stated non-derivable rule survive three sessions? 21 sessions, hidden constraint test | 18 of 18 gates passed. Constraint held F 6/6, B 5/6: no support under the pre-stated rule. The round cannot decide, because task N's output became task N+1's local precedent. `/explore` with a human answering landed the rule verbatim 3 of 3. |
 | `egm-live-opus5.5-2026-11-01` | `/task do` with a supervised cheaper worker (section 50), two tasks, n=1 each | Both done. Herdr worker (sonnet) ran in its own tab; a trust dialog forced the sub-agent fallback (haiku) once. Supervisor caught one wrong citation. No cost claim: no inline twin. |
 | `parallel-satty-opus5.5-2026-11-01` | Two `/task` sessions side by side in one tree, create then do (section 51) | Both pairs ran at once. Commits path-scoped, a `CLAIMED` refusal stopped a real collision, first live second round. One done, one blocked. |
-| `harness-sh-2026-11-08` (`tests/harness-benchmark.md`) | Claude Code vs OpenCode, Sonnet supervisor, Haiku worker, Sonnet reviewer, 3 runs each on satty, framework default effort | 18/18 tasks and decisions on both. OpenCode about $1.30 per run against $2.22 and 475 to 495 s against 564 to 905 s, no overlap. Found the small-task rule being read as "docs are small"; Do now counts editing steps (section 56). |
+| `harness-sh-2026-11-08` (retired at `6bd2e92`, `tests/harness-benchmark.md`) | Claude Code vs OpenCode, Sonnet supervisor, Haiku worker, Sonnet reviewer, 3 runs each on satty, framework default effort | 18/18 tasks and decisions on both. OpenCode about $1.30 per run against $2.22 and 475 to 495 s against 564 to 905 s, no overlap. Found the small-task rule being read as "docs are small"; Do now counts editing steps (section 56). |
 | `harness-sh-equal-effort-2026-11-08` | The same with every role at `medium`, verified per role | 18/18 tasks, 17/18 decisions on both. OpenCode $1.23 against $2.18, no overlap; time by median only (563 against 586 s, ranges overlap). The difference is input: Claude Code re-reads twice the context. OpenCode's tool calls ran natively behind its Claude Agent provider, so this is Claude Code's CLI against the Claude engine inside OpenCode. Next: the top-tier profile. |
 | `versions-opencode-2026-11-15` (section 95; tags `alpha`, `bravo`, `charlie`) | The framework against its own earlier versions on the harness benchmark, OpenCode, equal-effort profile: 11.6 (5 runs), 12.14, 12.26 and 12.30 (2 runs each) | Cache-read tokens per run: 11.6 median 2.76M; 12.14 3.06M and 3.20M; 12.26 3.45M and 3.62M; 12.30 2.60M and 2.57M with 6 of 6 on both runs. The review's first batches cost about 12% more than 12.14; fewer model calls and less loaded text (sections 90 to 93) took 12.30 about 17% below it. Cache-write and output tokens did not move. A cold worker on top of 12.30 showed no saving (section 94). |
 | `opencode-2.3-and-claude-2026-11-15` (section 96) | Framework 14.1 on OpenCode 2.3.0 (background sub-agents) and on Claude Code 2.1.325, one run each, same profile | 6 of 6 on both, no nudge. OpenCode: 2.64M cache-read tokens, 322 s (12.30 on 2.2.5: 2.60M, 2.57M). Claude Code: 5.38M, 487 s, the first live run of the 12.27 to 12.30 forms there. Before the fix, the driver left the worker task unfinished on 2.3.0 (5 of 6). |
@@ -625,6 +623,12 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v14.6 (2026-11-30, pre-12.0 benchmarks, shims and migrations retired, section
+102. Removes `tests/harness-bench/` and `tests/harness-benchmark.md` (kept in
+git history at `6bd2e92`), `--bootstrap-update` and `test_bootstrap_update.py`,
+`--size`, the Hermes switch shim and test, `"profile"` from `framework.json`,
+and pre-12.0 migration blocks from `/framework-update`.)
 
 v14.5 (2026-11-30, the worker runs its own review gate, section 101.
 `start: supervisor -> worker <-> reviewer`, `question: supervisor <-> worker`,
@@ -7355,3 +7359,33 @@ review ran.
 - `tests/harness-bench/metrics.py`: walks OpenCode `parentID` chains so a
   depth-2 `reviewer` spawned by `worker` is counted under its step's root
   session.
+
+## 102. Pre-12.0 benchmarks, shims and migrations retired (2026-11-30, v14.6)
+
+**Source.** Cleanup of pre-12.0 compatibility shims, migration instructions
+and benchmark fixtures that no active project uses.
+
+**Removed.**
+
+- `tests/harness-bench/` and `tests/harness-benchmark.md` (v11.6): its seeded
+  task files predated `## Tracker` and `## Autonomy`, and its setup and driver
+  carried pre-12.x assumptions (`sed -i ''` for an `effort:` line `reviewer.md`
+  no longer emits, an old OpenCode status string). Its Round 1 and Round 2
+  findings stay in Part II; the files remain in git history at commit
+  `6bd2e92` (`git show 6bd2e92:tests/harness-benchmark.md`).
+- `--bootstrap-update`, `scaffold.bootstrap_update()` and
+  `tests/test_bootstrap_update.py` (v5.14), the hidden `--size` flag and
+  `"profile"` stamp key (v5.22), and legacy `.github/copilot-instructions.md`
+  recovery in `extract_generated`.
+- The Hermes retirement shim (`RETIRED_HARNESSES`, `RETIRED_CLEANUP`,
+  `retired_harness_message`) and `test_off_retired` in
+  `tests/test_harness_switch.py` (v10.0).
+- Pre-12.0 migration prose in `render_update_body` and
+  `templates/skills/bodies/update.md` (5.25 command rename, 5.16 single-file
+  generator note, 5.22 large-profile check, 6.0 digest split, 7.0
+  `notes/map.md`, 8.0 `/spec` and `/build`, 9.0 `/task-*` fold), cutting
+  about 600 words from the rendered `/framework-update` command on every
+  harness and letting `check_templates.py` ban all retired pre-10.0 strings
+  without update-body exemptions.
+- Duplicate 9.0 acceptance table and stale 8.x/9.0 observations in
+  `tests/task-commands.md`.

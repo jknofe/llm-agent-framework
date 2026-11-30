@@ -80,9 +80,6 @@ Context layout:
                                changes, block merging into the default
                                branch and co-author commit lines. copilot
                                registers them in .github/hooks/llm-agent.json
-
-Framework 10.0 dropped the hermes harness. A scaffold built for it is
-switched with --harness claude, copilot or opencode, like any other switch.
   .claude/agents/reviewer.md   fresh-context adversarial reviewer subagent
   .claude/agents/worker.md     /task do's worker subagent
   .claude/agents/updater.md    /framework-update's updater subagent (12.2)
@@ -189,7 +186,7 @@ def cmd_detect(root: Path) -> int:
     """--detect: describe the scaffold in this directory as JSON, for the
     /framework-update skill. Prefers the recorded framework.json (authoritative: it also
     lists the framework files that version emitted); falls back to inspecting
-    the tree for scaffolds built before the stamp existed."""
+    the tree when framework.json is missing."""
     stamp = root / FRAMEWORK_JSON
     if stamp.exists():
         try:
@@ -201,14 +198,13 @@ def cmd_detect(root: Path) -> int:
     if detected is None:
         print("No agent scaffold found in this directory.", file=sys.stderr)
         return 1
-    size, harness, name = detected
+    harness, name = detected
     print(json.dumps({
-        "framework_version": None,   # predates the stamp
-        "profile": size,
+        "framework_version": None,
         "harness": harness,
         "project": name,
         "generated": None,
-        "framework_files": [],       # unknown: nothing to retire from
+        "framework_files": [],
     }, indent=2))
     return 0
 
@@ -218,7 +214,7 @@ def cmd_ensure_agents_import(root: Path) -> int:
     step /framework-update runs instead of judging the case itself."""
     detected = detect_scaffold(root)
     harness = (read_stamp(root) or {}).get("harness") or (
-        detected[1] if detected else None)
+        detected[0] if detected else None)
     if harness != "claude":
         print(f"CLAUDE.md: not needed (harness: {harness or 'none found'})")
         return 0 if harness else 1
@@ -236,9 +232,6 @@ def cmd_emit_reference(target: str, args) -> int:
               file=sys.stderr)
         return 1
     harness = args.harness or "claude"
-    if harness in RETIRED_HARNESSES:
-        print(retired_harness_message(harness), file=sys.stderr)
-        return 1
     name = args.name if args.name is not None else "reference"
     desc = args.description if args.description is not None else ""
     dest.mkdir(parents=True, exist_ok=True)
@@ -255,8 +248,6 @@ def cmd_init(args=None) -> int:
         return cmd_detect(root)
     if args and getattr(args, "emit_reference", None):
         return cmd_emit_reference(args.emit_reference, args)
-    if args and getattr(args, "bootstrap_update", False):
-        return bootstrap_update(root)
     if args and getattr(args, "ensure_agents_import", False):
         return cmd_ensure_agents_import(root)
     if args and getattr(args, "models", False):
@@ -273,7 +264,7 @@ def cmd_init(args=None) -> int:
     previous = read_stamp(root) if marker.exists() else None
     if previous is None and marker.exists():
         detected = detect_scaffold(root)
-        previous = {"harness": detected[1], "project": detected[2]} if detected \
+        previous = {"harness": detected[0], "project": detected[1]} if detected \
             else None
     prev = previous or {}
 
@@ -282,11 +273,6 @@ def cmd_init(args=None) -> int:
     desc = (args.description if args and args.description is not None
             else ask("Project description, one line",
                      prev.get("description") or ""))
-    if prev.get("harness") in RETIRED_HARNESSES and not (args and args.harness):
-        print(retired_harness_message(prev["harness"]))
-    if args and args.harness in RETIRED_HARNESSES:
-        print(retired_harness_message(args.harness), file=sys.stderr)
-        return 1
     default_harness = prev.get("harness")
     if default_harness not in HARNESSES:
         default_harness = "claude"
@@ -342,17 +328,8 @@ def main() -> int:
     ap.add_argument("--name", help="project name (skip the prompt)")
     ap.add_argument("--description", "--desc", dest="description",
                     help="one-line project description (skip the prompt)")
-    ap.add_argument("--size", choices=["small"],
-                    help=argparse.SUPPRESS)   # accepted so /framework-update skill
-                                              # bodies written before 5.22
-                                              # keep working; there is only
-                                              # one profile now
-    # Retired harnesses stay valid choices so their users get the switch
-    # instructions instead of an argparse error.
-    ap.add_argument("--harness", choices=HARNESSES + list(RETIRED_HARNESSES),
+    ap.add_argument("--harness", choices=HARNESSES,
                     help="target harness (skip the prompt); default claude. "
-                         "hermes was dropped in 10.0 and only prints how to "
-                         "switch off it. "
                          "On an existing scaffold built for a different "
                          "harness this switches it: the new entry files are "
                          "written and the old ones the version stamp recorded "
@@ -362,8 +339,8 @@ def main() -> int:
                     help="overwrite framework files without prompting")
     ap.add_argument("--detect", action="store_true",
                     help="print this directory's scaffold stamp as JSON "
-                         "(profile, harness, framework version, framework "
-                         "file list) and exit; used by the /framework-update skill")
+                         "(harness, framework version, framework file list) "
+                         "and exit; used by the /framework-update skill")
     ap.add_argument("--ensure-agents-import", action="store_true",
                     help="on a claude scaffold, make sure the project root's "
                          "CLAUDE.md imports @AGENTS.md (created, or the line "
@@ -375,14 +352,6 @@ def main() -> int:
                          "no git or host-project side effects. The comparison "
                          "target for the /framework-update skill; use --harness to "
                          "match the project being updated")
-    ap.add_argument("--bootstrap-update", action="store_true",
-                    help="deliver the /framework-update skill into an existing scaffold "
-                         "that predates it, and nothing else. Profile and "
-                         "harness are detected, never prompted. Use this "
-                         "instead of re-running init on an existing scaffold: "
-                         "init overwrites whole files and would discard rules "
-                         "appended to AGENTS.md and permissions added to "
-                         "settings.json. Afterwards run /framework-update in the project")
     ap.add_argument("--models", action="store_true",
                     help="set the model of the worker and reviewer "
                          "sub-agents of this project (their `model:` line) "

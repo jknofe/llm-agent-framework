@@ -50,15 +50,13 @@ ${handoff}   - Wait for its last line. `UPDATE QUESTION`: put the question to th
 
 1. Preflight.
    - Read `${framework_json}` for the recorded framework version,
-     profile, harness, project name, description, and the list of
-     framework files that version emitted. If the file is missing, this
-     scaffold predates the stamp: run
-     `python3 "$LLM_AGENT_HOME/init_agent.py" --detect` for
-     profile/harness/name and treat the recorded file list as empty.
-     A `description` of null means the scaffold predates the field; ask
-     the user for the one-liner rather than inventing one.
-     Retirement then rests entirely on the orphan test in step 3, so do
-     not skip it on a pre-stamp scaffold.
+     harness, project name, description, and the list of framework files
+     that version emitted. If the file is missing, run
+     `python3 "$LLM_AGENT_HOME/init_agent.py" --detect` for harness and
+     name and treat the recorded file list as empty. A `description` of
+     null means the scaffold predates the field; ask the user for the
+     one-liner rather than inventing one. Retirement then rests on the
+     orphan test in step 3.
    - Commit anything pending in `.ai` so the update is one revertable
      diff: `git -C .ai add -A && git -C .ai commit -m "pre-update
      snapshot"`.
@@ -67,18 +65,17 @@ ${handoff}   - Wait for its last line. `UPDATE QUESTION`: put the question to th
      an older backup by its literal path, `rm -rf
      .ai/agent/.update-backup` (never a glob or a variable: Claude Code
      holds those for confirmation), then copy ${backup_paths} into a
-     fresh `.ai/agent/.update-backup/`. Older scaffolds do not ignore that path yet, so make
-     sure `.ai/.gitignore` contains `agent/.update-backup/` first; a
-     backup committed into the KB history is not a backup.
+     fresh `.ai/agent/.update-backup/`. Make sure `.ai/.gitignore`
+     contains `agent/.update-backup/` first; a backup committed into the
+     `.ai` history is not a backup.
    - Report `git status` for those paths. Untracked is the normal state
      for a scaffold the host repo never committed: note it and carry on,
      the backup already covers the content. Tracked *and modified* is the
      one that stops you, because the user has work in a file this update
      will overwrite: say which files and let them decide first.
 
-2. Render the reference, for the profile and harness step 1 established
-   (from the stamp, or from `--detect` when there is none). The generator
-   is at
+2. Render the reference, for the harness step 1 established (from the
+   stamp, or from `--detect` when there is none). The generator is at
    `$LLM_AGENT_HOME/init_agent.py` (set by the framework's install.sh).
    If `$LLM_AGENT_HOME` is unset, ask the user where the checkout is;
    do not guess a path. Pull it first when it has a remote
@@ -125,28 +122,14 @@ ${merge_cases}     - a `model:` line in the `worker`, `reviewer` or `updater` ag
    - Renamed (a command that answers to a different name in the
      reference): one command must have one definition, so move the
      directory or file rather than adding the new name beside the old
-     one. Framework 5.25 renames the update command itself from
-     `update` to `framework-update` on every harness, so this case
-     applies to the very skill you are running; finish the update, then
-     the old entry is the one to remove.
+     one.
 
    Orphan test, for every file here that the reference does not have and
-   the recorded list does not name. On a pre-stamp scaffold that is every
-   such file, so this is the only thing standing between the project and
-   framework files that can never be retired. Do not guess from the
-   file's location or its contents; ask the generator whether it ever
-   emitted that path:
+   the recorded list does not name. Do not guess from the file's location
+   or its contents; ask the generator whether it ever emitted that path:
 
        git -C "$LLM_AGENT_HOME" log --oneline -S'<file basename>' \
          -- init_agent.py agentgen/ templates/
-
-   Search all three paths, not just `init_agent.py`. Up to framework 5.16
-   the generator was that one file and every emitted path appeared in it;
-   from 5.17 the emitted content lives under `templates/` and the write
-   calls under `agentgen/`, so a file introduced after 5.17 leaves no
-   trace in `init_agent.py` at all. Narrowing the search to it would
-   report "no commits" for framework output and quietly make that file
-   unretirable.
 
    Commits found means the framework emitted this file and a later
    version dropped it: it is orphaned framework output, so retire it like
@@ -208,11 +191,6 @@ Switching harness is not an update either: the entry files are pure
 framework output with nothing to merge, so `init-agent --harness <name>`
 does it, writing the new set and retiring the old one. If the user asks
 for a different harness, say that and stop.
-
-A scaffold stamped `"profile": "large"` predates framework 5.22, which
-removed the large profile. There is no reference to render for it, so
-stop and report that: moving such a project across is a deliberate
-re-init, with its knowledge carried over by hand, not an update.
 
 With `dry-run`: do steps 1-3 as analysis only, print the table of what
 would change, and stop without writing anything. The backup and the
