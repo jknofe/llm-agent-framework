@@ -134,6 +134,15 @@ def opencode():
             n += sum(tools_in(v) for v in o)
         return n
 
+    by_id = {x["id"]: x for x in mine}
+
+    def root_of(x):
+        seen = set()
+        while x.get("parentID") and x["parentID"] in by_id and x["id"] not in seen:
+            seen.add(x["id"])
+            x = by_id[x["parentID"]]
+        return x["id"]
+
     out = []
     for s in sorted((s for s in mine if not s.get("parentID")),
                     key=lambda s: (s.get("time") or {}).get("created", 0)):
@@ -145,7 +154,7 @@ def opencode():
         end = tm.get("idle") or tm.get("updated") or tm.get("created")
         subs = []
         for c in mine:
-            if c.get("parentID") == s["id"]:
+            if c.get("parentID") and root_of(c) == s["id"]:
                 subs.append({"agent": c.get("agent"),
                              "models": [(c.get("model") or {}).get("id")],
                              "effort": [(c.get("model") or {}).get("variant")],

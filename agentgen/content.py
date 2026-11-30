@@ -111,6 +111,9 @@ def render_update_body(harness: str, arg: str) -> str:
             f"     - `instructions` in `{OPENCODE_DIR}/opencode.json`: entries the\n"
             "       project already has stay, in their order. The reference's\n"
             "       `.ai/notes.md` is added once when missing, never twice.\n"
+            f"     - `experimental` in `{OPENCODE_DIR}/opencode.json`: keys the\n"
+            "       project already has stay; `subagent_depth` is at least `2`\n"
+            "       so the worker can spawn the reviewer.\n"
             f"     - `{OPENCODE_DIR}/plugins/llm-agent.js`: a hook a user added\n"
             "       here, such as a lint gate, is not framework state. Keep it.\n"
             "     - AGENTS.md outside the GENERATED markers: project-specific\n"
@@ -372,7 +375,8 @@ def render_reviewer_agent() -> str:
 
 def render_opencode_reviewer() -> str:
     """The same reviewer as an OpenCode V2 agent: a sub-agent by frontmatter,
-    with edits denied where the claude agent lists its read-only tools."""
+    with edits and nested spawns denied where the claude agent lists its
+    read-only tools."""
     desc, body = _split_frontmatter(render_reviewer_agent())
     return ("---\n"
             f'description: "{desc}"\n'
@@ -380,6 +384,7 @@ def render_opencode_reviewer() -> str:
             f"steps: {ROLE_TURNS['reviewer']}\n"
             "permissions:\n"
             '  - { action: edit, resource: "*", effect: deny }\n'
+            '  - { action: subagent, resource: "*", effect: deny }\n'
             '  - { action: shell, resource: "*", effect: deny }\n'
             + "".join(f'  - {{ action: shell, resource: "{cmd} *", '
                       'effect: allow }\n' for cmd in REVIEWER_SHELL) +
@@ -408,14 +413,20 @@ def render_worker_agent(harness: str = "claude") -> str:
     # The body is passed as a value, so `$` inside it is never substituted.
     return render.fill("agents/worker.md", desc=desc,
                        max_turns=ROLE_TURNS["worker"],
+                       project_dir="$CLAUDE_PROJECT_DIR",
                        body=body.rstrip("\n"))
 
 def render_opencode_worker() -> str:
-    """The worker as an OpenCode V2 sub-agent, with the default permissions
-    of a sub-agent: it edits, runs the tests and commits."""
+    """The worker as an OpenCode V2 sub-agent: it edits, runs the tests,
+    spawns only `reviewer` for the review gate (CONCEPT.md section 101), and
+    commits."""
     desc, body = _split_frontmatter(render_worker_agent("opencode"))
     return (f'---\ndescription: "{desc}"\nmode: subagent\n'
-            f"steps: {ROLE_TURNS['worker']}\n---\n{body}")
+            f"steps: {ROLE_TURNS['worker']}\n"
+            "permissions:\n"
+            '  - { action: subagent, resource: "*", effect: deny }\n'
+            '  - { action: subagent, resource: "reviewer", effect: allow }\n'
+            f"---\n{body}")
 
 def render_updater_agent(harness: str) -> str:
     """The updater sub-agent /framework-update hands the update to (CONCEPT.md
@@ -430,10 +441,14 @@ def render_updater_agent(harness: str) -> str:
         max_turns=ROLE_TURNS["updater"], update_file=UPDATE_FILES[harness])
 
 def render_opencode_updater() -> str:
-    """The updater as an OpenCode V2 sub-agent: it edits and commits `.ai`."""
+    """The updater as an OpenCode V2 sub-agent: it edits and commits `.ai`,
+    and spawns no sub-agents."""
     desc, body = _split_frontmatter(render_updater_agent("opencode"))
     return (f'---\ndescription: "{desc}"\nmode: subagent\n'
-            f"steps: {ROLE_TURNS['updater']}\n---\n{body}")
+            f"steps: {ROLE_TURNS['updater']}\n"
+            "permissions:\n"
+            '  - { action: subagent, resource: "*", effect: deny }\n'
+            f"---\n{body}")
 
 def render_copilot_agent(which: str) -> str:
     """worker, reviewer or updater as a Copilot custom agent (.github/agents/
@@ -680,6 +695,10 @@ def render_opencode_config() -> str:
         command = entry[len("Bash("):-len(":*)")]
         rules.append({"action": "shell", "resource": f"{command} *",
                       "effect": "allow"})
-    # The notes hub in every session's instructions (CONCEPT.md section 86).
+    # The notes hub in every session's instructions (CONCEPT.md section 86),
+    # and depth 2 so `worker` can spawn `reviewer` (section 101).
     return json.dumps({"permissions": rules,
-                       "instructions": [NOTES_INSTRUCTION]}, indent=2) + "\n"
+                       "instructions": [NOTES_INSTRUCTION],
+                       "experimental": {
+                           "subagent_depth": OPENCODE_SUBAGENT_DEPTH}},
+                      indent=2) + "\n"

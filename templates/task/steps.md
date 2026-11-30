@@ -8,9 +8,9 @@ session that works a task itself instead of handing it to a worker. Both roles w
    when it is done (`tasks.py tick <id> steps <n>...`, several numbers
    in one call); a session working the task itself may leave the ticks to
    its closing call (`finish ... --tick-steps`). Code ships through
-   the review gate: before its first commit, and before a push of code
-   changed since the last review, the review gate runs on the uncommitted diff
-   (a worker asks for it with a `review` report).
+   the review gate (step 5): before its first commit, before a push of
+   code changed since the last review, and before finishing on unreviewed
+   host changes, review the uncommitted diff.
 2. Record findings as they happen, not at the end: append each to
    `## Findings`, dated, telegraphic, one line of at most ~200
    characters: the claim and one pointer to its evidence (file and line,
@@ -67,6 +67,35 @@ session that works a task itself instead of handing it to a worker. Both roles w
    detector, and is kept: it asserts a rule, not a value (every database
    module passes its storage size; the cleanup workflow removes every
    deployment the deploy script registers).
+5. Review gate on code changes. Run it after covering tests and lint pass
+   on the code to ship:
+   - What to check: that the task's diff (`git diff --` its claimed files,
+     against the branch's base once committed; a file another running task
+     claimed is that task's, not scope creep) meets every Done-when
+     criterion, changes nothing outside the task, honors the test rules of
+     step 4, and, when it touches build, test or CI wiring, honors every
+     build, test or CI gotcha in `.ai/notes.md`.
+   - How: size and kind decide, not the number of steps. Check inline when
+     the diff is under ~30 lines, or when it is mechanical: a rename, a
+     move, a reformat, or a regenerated file, with no logic changed.
+     Otherwise spawn a fresh `reviewer` sub-agent, passing no model (its
+     agent file names one), with `.ai/tasks/<id>/task.md` and the claimed
+     files, and wait for its verdict: nothing is reviewed until it
+     arrives, and there is no fallback to another agent and no self-review
+     of a diff that needs a fresh context. A review reads and runs
+     nothing: no test, lint, build or run of the code; a check missing
+     from Findings or contradicted by the diff is a finding.
+   - Findings: fix every gap that keeps a Done-when criterion from being
+     met, breaks something outside the task, violates a `.ai/notes.md`
+     gotcha, is a change-detector test, or leaves new or changed logic
+     without a test; then rerun covering tests and lint on the changed
+     files and re-run the review gate until it holds. Leave everything
+     else the review notes (style, a nicer structure, an extra test,
+     robustness beyond the criteria) unfixed as one line in Findings,
+     `- <today> Not fixed: <finding>`. Append `- <today> Review: <kind>:
+     <result>` to Findings, where `<kind>` is `inline`, `inline
+     (mechanical: <why>)` or `reviewer sub-agent`, naming any findings
+     fixed and the verdict.
 
 Decide what the task file lets you decide. A choice that can be undone
 and stays inside the `## Autonomy` section and the Notes is yours: take

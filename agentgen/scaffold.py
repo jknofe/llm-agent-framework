@@ -55,9 +55,11 @@ def write_opencode_config(path: Path, content: str, force: bool,
     what a user already has in it. The entries of `instructions` survive a
     regeneration in their order, with the notes hub added once when missing
     (CONCEPT.md section 86); a value that is not a list of strings is
-    replaced. Every top-level key the framework does not generate
-    (a model, MCP servers, sharing) is carried over as it is (section
-    88); `permissions` is regenerated. An unreadable file is replaced."""
+    replaced. Keys under `experimental` survive too, with `subagent_depth`
+    at least 2 so `worker` can spawn `reviewer` (section 101). Every
+    top-level key the framework does not generate (a model, MCP servers,
+    sharing) is carried over as it is (section 88); `permissions` is
+    regenerated. An unreadable file is replaced."""
     old = {}
     if path.is_file():
         try:
@@ -72,6 +74,14 @@ def write_opencode_config(path: Path, content: str, force: bool,
         data["instructions"] = kept + ([NOTES_INSTRUCTION]
                                        if NOTES_INSTRUCTION not in kept
                                        else [])
+    exp = old.get("experimental")
+    if isinstance(exp, dict):
+        merged_exp = dict(exp)
+        depth = exp.get("subagent_depth")
+        if not (isinstance(depth, int) and not isinstance(depth, bool)
+                and depth >= OPENCODE_SUBAGENT_DEPTH):
+            merged_exp["subagent_depth"] = OPENCODE_SUBAGENT_DEPTH
+        data["experimental"] = merged_exp
     for key, value in old.items():
         if key not in data:
             data[key] = value

@@ -331,7 +331,7 @@ def load(path):
         "long": long_findings(section(text, "Findings")),
         # /task do ends its review gate with `- <date> Review: <kind>: ...`;
         # a done task without one skipped the gate. Only that label counts:
-        # "review" elsewhere in a line (a worker's `review` report, a
+        # "review" elsewhere in a line (a worker's "review done", a
         # supervisor's "reviewer passed") is not the gate's record.
         "reviewed": bool(re.search(r"^\s*[-*]\s+(?:\S+\s+)?review:",
                                    section(text, "Findings"), re.M | re.I)),
