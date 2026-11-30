@@ -192,13 +192,20 @@ file on Claude Code and OpenCode, `.ai/agent/task/work.md` on Copilot, section
 every step the task names: the code, the tests, the review gate
 (`worker <-> reviewer`, inline only when the diff is under ~30 lines or
 mechanical), and then the branch, commit, push, pull request, the wait for
-CI, a dev run, a tracker comment (section 101). It fixes every criterion,
-scope, gotcha or test finding from the review itself, leaves any other
-review note unfixed as a `Not fixed:` line in Findings, writes the
-`Review:` line, and goes on without looping back to the supervisor; it
-stops only at `question`, `waiting`, `stuck` and `done`, each a `Worker
-round <n>` line in Findings (`start: supervisor -> worker <-> reviewer`,
-`question: supervisor <-> worker`, `end: supervisor <- worker`). The
+CI, a dev run, a tracker comment (section 101). `reviewer` classifies its
+own items (`BLOCKING:` and `NOTE:`) and ends with `VERDICT: PASS` or
+`VERDICT: FIX`, so the worker never triages findings itself: it fixes
+every `BLOCKING:` item and re-runs `reviewer` until `VERDICT: PASS` (never
+moving one to `Not fixed:`), leaves `NOTE:` items unfixed as `Not fixed:`
+lines in Findings, writes the `Review:` line with the diff line count, and
+runs no commit, push, pull request or tracker comment without `PASS` /
+`VERDICT: PASS` on the exact diff. It goes on without looping back to the
+supervisor, stopping only at `question`, `waiting`, `stuck` and `done`,
+each a `Worker round <n>` line in Findings (`start: supervisor -> worker
+<-> reviewer`, `question: supervisor <-> worker`, `end: supervisor <-
+worker`; if a surface withholds nested sub-agents from the worker, it
+reports `question: reviewer unavailable in worker` and the supervisor
+spawns `reviewer` at top level without asking the user). The
 session that ran `/task do` is the supervisor and stands in for the user:
 it answers a question as the user would from the task file, decides a
 reversible choice the Autonomy section and Notes leave open (a `Decision:`
@@ -210,8 +217,9 @@ offers no extra work (section 98). It judges each report from the files
 and trusts recorded evidence, a CI result, a command with its output, and
 the worker's recorded `Review:` verdict, running no check or diff
 re-review itself: only a missing or contradicted step record, check output
-or `Review:` line on the final code goes back to the worker as a
-`Supervisor round <n>` correction (sections 63 and 101). A worker's `done`
+or `Review:` line on the final code, or a `Not fixed:` item that breaks a
+criterion, goes back to the worker as a `Supervisor round <n>` correction
+(sections 63 and 101). A worker's `done`
 is checked against the files, without review ping-pong. Answers and
 corrections go into Findings as `Supervisor round <n>` lines. Between
 options it takes, and recommends to the user, the smallest that meets the
@@ -7296,27 +7304,41 @@ review ran.
 
 **Change.**
 
+- `reviewer.md`: classifies every finding as `BLOCKING:` (unmet criterion,
+  correctness or scope break, `.ai/notes.md` gotcha, change-detector test,
+  untested logic, or broken Outcome citation) or `NOTE:` (optional
+  out-of-criteria note, never style) and ends with `VERDICT: PASS` or
+  `VERDICT: FIX`, so the stronger reviewer model triages findings instead of
+  the cheaper worker.
 - `steps.md` (step 5): holds the code review gate shared by the worker and an
   inline session (inline under ~30 lines or mechanical, otherwise a fresh
-  `reviewer` sub-agent with no model passed; criterion, scope, `.ai/notes.md`
-  gotcha and step-4 test gaps fixed and re-checked; everything else left
-  unfixed as `- <today> Not fixed: <finding>`; completed review recorded as
-  `- <today> Review: <kind>: <result>`).
+  `reviewer` sub-agent with no model passed; every `BLOCKING:` item fixed and
+  re-checked until `VERDICT: PASS`, never moved to `Not fixed:`; `NOTE:` items
+  left unfixed as `- <today> Not fixed: <note>`; passed review recorded with
+  its diff line count as `- <today> Review: <kind>: <result>`; no host commit,
+  push, pull request or tracker comment without `PASS` / `VERDICT: PASS` on
+  the exact diff).
 - `work.md`: the `review` report stop is removed (`<question|waiting|stuck|done>`).
   The worker runs `steps.md` step 5 itself before committing or pushing code
-  (at most two fix-and-re-review cycles before `stuck` or `question`),
-  records `Not fixed:` and `Review:` in `## Findings` (ending a background
-  spawn turn with `Waiting for reviewer.` and no `Worker round` line until
-  `reviewer` returns), goes on through commit, push, pull request and CI, and
-  informs the supervisor at `done` that the review was done.
+  (at most two fix-and-re-review cycles before stopping uncommitted with
+  `stuck` or `question`), records `Not fixed:` and `Review:` in `## Findings`
+  (ending a background spawn turn with `Waiting for reviewer.` and no `Worker
+  round` line until `reviewer` returns; if a surface withholds nested
+  sub-agents, reporting `question: reviewer unavailable in worker` with the
+  diff uncommitted), goes on through commit, push, pull request and CI once
+  `PASS` / `VERDICT: PASS` holds, and informs the supervisor at `done` that
+  the review was done.
 - `supervise.md`: drops the `review` report handler and `Supervisor check`
   line. An intermediate turn while the worker waits for `reviewer` is ignored;
-  on `done` the supervisor checks from the files that step evidence, final
-  covering checks and `Review:` on the final code are recorded, without
+  `question: reviewer unavailable in worker` spawns `reviewer` at top level
+  without asking the user; on `done` the supervisor checks from the files that
+  step evidence, final covering checks, a properly sized passing `Review:`
+  line on the final code, and non-breaking `Not fixed:` lines hold, without
   re-reviewing the diff or sending non-criteria suggestions back.
 - `do.md`: points inline sessions to `steps.md` step 5 for code diffs and
-  keeps step 2 for `## Outcome` citation checks and Tasks without a diff.
-- Harness enforcement (extending section 79 with no new scaffold file):
+  keeps step 2 for `## Outcome` citation checks and tasks without a diff.
+- Harness enforcement and depth-2 checks (extending section 79 with no new
+  scaffold file):
   - Claude Code: `.claude/agents/worker.md` replaces `disallowedTools: Agent`
     with a `PreToolUse` `Agent` hook pointing to `.claude/hooks/reviewer_guard.py`,
     which blocks any `subagent_type` other than `reviewer` and any `model`
@@ -7325,7 +7347,11 @@ review ran.
     `"experimental": {"subagent_depth": 2}` (`write_opencode_config` and
     `/framework-update` keep existing `experimental` keys and any depth `>= 2`);
     `.opencode/agents/worker.md` denies `subagent` `*` and allows `reviewer`;
-    `reviewer.md` and `updater.md` deny `subagent` `*`.
+    `reviewer.md` and `updater.md` deny `subagent` `*`; `opencode_plugin.js`
+    checks `ctx.session.list` for busy descendants before firing
+    `ai_repo_clean.py` on a root session's idle event; `init-agent --models`
+    runs a 2-hop `worker -> reviewer` smoke check on OpenCode when both models
+    are set and rolls back on failure.
 - `tests/harness-bench/metrics.py`: walks OpenCode `parentID` chains so a
   depth-2 `reviewer` spawned by `worker` is counted under its step's root
   session.

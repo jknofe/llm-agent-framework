@@ -80,22 +80,24 @@ session that works a task itself instead of handing it to a worker. Both roles w
      move, a reformat, or a regenerated file, with no logic changed.
      Otherwise spawn a fresh `reviewer` sub-agent, passing no model (its
      agent file names one), with `.ai/tasks/<id>/task.md` and the claimed
-     files, and wait for its verdict: nothing is reviewed until it
+     files, and wait for its `VERDICT:` line: nothing is reviewed until it
      arrives, and there is no fallback to another agent and no self-review
      of a diff that needs a fresh context. A review reads and runs
      nothing: no test, lint, build or run of the code; a check missing
-     from Findings or contradicted by the diff is a finding.
-   - Findings: fix every gap that keeps a Done-when criterion from being
-     met, breaks something outside the task, violates a `.ai/notes.md`
-     gotcha, is a change-detector test, or leaves new or changed logic
-     without a test; then rerun covering tests and lint on the changed
-     files and re-run the review gate until it holds. Leave everything
-     else the review notes (style, a nicer structure, an extra test,
-     robustness beyond the criteria) unfixed as one line in Findings,
-     `- <today> Not fixed: <finding>`. Append `- <today> Review: <kind>:
-     <result>` to Findings, where `<kind>` is `inline`, `inline
-     (mechanical: <why>)` or `reviewer sub-agent`, naming any findings
-     fixed and the verdict.
+     from Findings or contradicted by the diff is a `BLOCKING:` finding.
+   - Findings and shipping gate: `reviewer` labels items `BLOCKING:` or
+     `NOTE:` and ends with `VERDICT: PASS` or `VERDICT: FIX` (do not
+     reclassify its items yourself). Fix every `BLOCKING:` item, rerun
+     covering tests and lint on the changed files, and re-run `reviewer`
+     until it ends with `VERDICT: PASS`; never file a `BLOCKING:` item
+     under `Not fixed:`. Never edit code for a `NOTE:` item: record each
+     unfixed as `- <today> Not fixed: <note>` in Findings. Append
+     `- <today> Review: <kind>: <result>` to Findings, naming the diff
+     line count (`inline (<n> lines): PASS ...`, `inline (mechanical:
+     <why>, <n> lines): PASS`, or `reviewer sub-agent (<n> lines):
+     VERDICT: PASS ...` with any `BLOCKING:` items fixed). No host commit,
+     push, pull request or tracker comment may run without `PASS` /
+     `VERDICT: PASS` on the exact diff being shipped.
 
 Decide what the task file lets you decide. A choice that can be undone
 and stays inside the `## Autonomy` section and the Notes is yours: take

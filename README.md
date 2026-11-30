@@ -445,9 +445,12 @@ whole job; the session you talk to is its lead and stands in for you.
   the tests, the review gate (`worker <-> reviewer`, inline only when the
   diff is under ~30 lines or mechanical), and after them the branch,
   commit, push, pull request, waiting for CI, dev runs, a tracker comment.
-  It fixes criterion, scope, gotcha and test gaps from the review itself,
-  records any other reviewer note unfixed as `Not fixed:` and the verdict
-  as `Review:` in Findings, and ships without looping back to the
+  `reviewer` labels its items `BLOCKING:` or `NOTE:` and ends with
+  `VERDICT: PASS` or `VERDICT: FIX`, so the worker does not triage findings
+  itself: it fixes every `BLOCKING:` item and re-runs `reviewer` until
+  `VERDICT: PASS`, logs `NOTE:` items unfixed as `Not fixed:` and the
+  verdict with its diff line count as `Review:` in Findings, and commits or
+  pushes only after `PASS` / `VERDICT: PASS`, without looping back to the
   supervisor. It stops and reports with a `Worker round <n>` line in
   Findings only at `question`, `waiting`, `stuck` or `done`.
 - **The supervisor** (`start: supervisor -> worker <-> reviewer`,

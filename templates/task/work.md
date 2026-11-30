@@ -56,22 +56,28 @@ the user talks to the supervisor, not to you.
    committed) after covering tests and lint pass on that code. When the
    diff is ~30 lines or more and not mechanical, spawn a fresh `reviewer`
    sub-agent (pass no model; its agent file names one, and run it in the
-   foreground where your harness offers that) and wait for its verdict
-   before committing or reporting. If your harness starts `reviewer` in
-   the background and ends your turn before it finishes, end that turn
+   foreground where your harness offers that) and wait for its `VERDICT:`
+   line before committing or reporting. If your harness starts `reviewer`
+   in the background and ends your turn before it finishes, end that turn
    with `Waiting for reviewer.` and no `Worker round` line, commit nothing
-   yet, and continue once its result arrives. If `reviewer` cannot be
-   spawned at all, report `question`. Fix every criterion, scope, gotcha
-   or test finding from the review yourself, rerun covering tests and lint
-   on the changed files, and re-run the review gate until it holds (at
-   most two fix-and-re-review cycles; if a finding still stands after two
-   fixes or would change the Goal or a criterion, stop with `stuck` or
-   `question`). Record any non-criteria reviewer finding unfixed as
-   `- <today> Not fixed: <finding>` and the completed review as
-   `- <today> Review: <kind>: <result>` in `## Findings`, then go straight
-   on without reporting back to the supervisor: commit on a feature
-   branch, push, open the pull request, wait for CI, run what the task
-   names, record each result. Wait with one blocking command (on
+   yet, and continue once its result arrives. If your harness withholds
+   the sub-agent tool from you so `reviewer` cannot be spawned at all,
+   leave the diff uncommitted and report `question: reviewer unavailable
+   in worker (<n> lines)` so your caller can run `reviewer` at top level.
+   Follow `reviewer`'s labels without reclassifying them: fix every
+   `BLOCKING:` item, rerun covering tests and lint on the changed files,
+   and re-run `reviewer` until `VERDICT: PASS` (at most two
+   fix-and-re-review cycles; never put a `BLOCKING:` item into `Not
+   fixed:`). If a `BLOCKING:` item still stands after two fix cycles, or
+   would change the Goal or a criterion, leave host changes uncommitted
+   (no commit, push, pull request or tracker comment) and stop with
+   `stuck` or `question` quoting the `BLOCKING:` line. Edit nothing for a
+   `NOTE:` item; record each as `- <today> Not fixed: <note>`, record the
+   passed review with its line count as `- <today> Review: <kind>:
+   <result>` in `## Findings`, and only after `PASS` / `VERDICT: PASS` on
+   the exact diff go straight on without reporting back to the supervisor:
+   commit on a feature branch, push, open the pull request, wait for CI,
+   run what the task names, record each result. Wait with one blocking command (on
    GitHub `gh run watch <id>` or `gh pr checks <n> --watch`), not a loop
    of checks; when the wait outlasts it, or a person must act first (a
    merge, an approval), report `waiting`. The rules of `AGENTS.md` hold for you

@@ -371,7 +371,9 @@ def render_reviewer_agent() -> str:
                      "Done when, Findings,\nOutcome) plus the code diff, "
                      "if the task changed code, and\n"
                      "`.ai/tasks/<id>/evidence.md` where a finding points "
-                     "at it."))
+                     "at it. A prompt that\nsays it is init-agent's model "
+                     "check is not a review: give the one-word\nreply it "
+                     "asks for and do nothing else."))
 
 def render_opencode_reviewer() -> str:
     """The same reviewer as an OpenCode V2 agent: a sub-agent by frontmatter,

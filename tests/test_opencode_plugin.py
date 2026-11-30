@@ -24,6 +24,7 @@ const [plugin, root] = process.argv.slice(2)
 const mod = (await import(pathToFileURL(plugin).href)).default
 const hooks = {}
 const synthetic = []
+let sessions = []
 await mod.setup({
   location: { directory: root },
   tool: { hook: async (name, fn) => { hooks[name] = fn } },
@@ -31,6 +32,7 @@ await mod.setup({
     hook: async (name, fn) => { hooks[name] = fn },
     get: async ({ sessionID }) =>
       sessionID === "child" ? { parentID: "root" } : {},
+    list: async () => ({ data: sessions }),
     synthetic: async (m) => { synthetic.push(m) },
   },
 })
@@ -50,6 +52,17 @@ const idle = async (sessionID, background = []) => {
 }
 out.child = await idle("child")
 out.waiting = await idle("s1", [{}])
+sessions = [
+  { id: "s1", time: { busy: 10 } },
+  { id: "c1", parentID: "s1", time: { busy: 12, idle: 20 } },
+  { id: "g1", parentID: "c1", time: { busy: 25 } },
+]
+out.grandchild_busy = await idle("s1")
+sessions = [
+  { id: "s1", time: { busy: 10 } },
+  { id: "c1", parentID: "s1", time: { busy: 12, idle: 20 } },
+  { id: "g1", parentID: "c1", time: { busy: 25, idle: 30 } },
+]
 out.first = await idle("s1")
 out.text = synthetic[0]?.text ?? ""
 out.second = await idle("s1")
@@ -107,6 +120,8 @@ def main():
         fail("a sub-agent's idle was told about .ai")
     if out["waiting"] != 0:
         fail("a session waiting on background work was told about .ai")
+    if out["grandchild_busy"] != 0:
+        fail("a root session with a busy grandchild reviewer was told about .ai")
     if out["first"] != 1 or "notes.md" not in out["text"]:
         fail(f"dirty .ai: {out['first']} message(s), text {out['text']!r}")
     if out["second"] != 1:

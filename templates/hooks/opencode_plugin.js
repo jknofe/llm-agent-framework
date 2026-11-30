@@ -24,6 +24,30 @@ function run(directory, script, payload) {
   })
 }
 
+async function descendantBusy(ctx, rootID, directory) {
+  if (typeof ctx.session.list !== "function") return false
+  try {
+    const page = await ctx.session.list({ directory, limit: 50 })
+    const items = page?.data ?? page?.items ?? (Array.isArray(page) ? page : [])
+    const byId = new Map(items.map((s) => [s.id, s]))
+    const underRoot = (s) => {
+      const seen = new Set()
+      let cur = s
+      while (cur?.parentID && !seen.has(cur.id)) {
+        if (cur.parentID === rootID) return true
+        seen.add(cur.id)
+        cur = byId.get(cur.parentID)
+      }
+      return false
+    }
+    return items.some(
+      (s) => underRoot(s) && (s.time?.busy ?? 0) > (s.time?.idle ?? 0),
+    )
+  } catch {
+    return false
+  }
+}
+
 export default {
   id: "llm-agent",
   setup: async (ctx) => {
@@ -52,6 +76,7 @@ export default {
       if (background.length > 0) return
       const session = await ctx.session.get({ sessionID })
       if (session.parentID) return
+      if (await descendantBusy(ctx, sessionID, directory)) return
       const result = run(directory, "ai_repo_clean.py", {
         cwd: directory,
         stop_hook_active: told.delete(sessionID),

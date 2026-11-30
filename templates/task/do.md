@@ -113,10 +113,11 @@ a bypass.
      A citation that does not hold is corrected, or its claim withdrawn.
      A review reads and runs nothing: no test, lint, build or run of the
      code.
-   - Ensure Findings holds `- <today> Review: <kind>: <result>`, where
-     `<kind>` is `inline`, `inline (mechanical: <why>)` or `reviewer
-     sub-agent` (when a worker already wrote the diff's `Review:` line
-     and Outcome only restates that shipped change, keep its line;
+   - Ensure Findings holds `- <today> Review: <kind>: <result>`, naming
+     the line count (`inline (<n> lines): PASS ...`, `inline (mechanical:
+     <why>, <n> lines): PASS`, or `reviewer sub-agent (<n> lines):
+     VERDICT: PASS ...`; when a worker already wrote the diff's `Review:`
+     line and Outcome only restates that shipped change, keep its line,
      otherwise append one covering Outcome). Sizing down the gate is
      allowed; skipping it silently is not, and `/task list` flags a done
      task without this line.

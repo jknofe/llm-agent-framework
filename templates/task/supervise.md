@@ -35,36 +35,46 @@ result line in Findings (`Ran 9 tests ... OK`) is enough. Never run a
 check yourself: when a command or its result is missing from Findings,
 or contradicts the diff, send it back to the worker in a `Supervisor
 round <n>` correction. Then answer by the report:
-- `question`: answer it as the user would, from the Goal, the Autonomy
-  section, the Notes, the criteria and what the user told you, in a
-  `Supervisor round <n>` line. Between options, take the smallest one
-  that meets the Goal; never the larger one because it is more
-  thorough. A choice that can be undone and stays inside the Autonomy
-  section is yours: decide it, say why in that line, and name it under
-  Changed when the task ends, as made, never as a question to confirm. Ask the user, with `${ask_tool}`, and
-  change no file until they have answered, only when the answer would
-  change the Goal or a criterion, the choice cannot be undone, or the
-  action is not in the Autonomy section (a merge into the default
-  branch, production, deleting data and a force-push never are). When
-  you put a choice to the user, give each option with what it costs
-  (rounds, lines, CI runs, risk) and recommend the smallest that meets
-  the Goal. Write their answer into Notes, and into the Autonomy
-  section when it widens what the work may do, and point the worker to
-  it in the `Supervisor round <n>` line.
+- `question`: when the worker reports `question: reviewer unavailable in
+  worker` (a harness surface that withholds nested sub-agents from a
+  worker), do not ask the user: spawn a fresh `reviewer` sub-agent
+  yourself at top level (passing no model), wait for its `VERDICT:` line,
+  record any `NOTE:` lines as `Not fixed:` and a `VERDICT: PASS` as
+  `- <today> Review: reviewer sub-agent (<n> lines): VERDICT: PASS` in
+  Findings (or `BLOCKING:` lines as a `Supervisor round <n>` correction),
+  and continue the worker. Otherwise answer the question as the user
+  would, from the Goal, the Autonomy section, the Notes, the criteria and
+  what the user told you, in a `Supervisor round <n>` line. Between
+  options, take the smallest one that meets the Goal; never the larger one
+  because it is more thorough. A choice that can be undone and stays
+  inside the Autonomy section is yours: decide it, say why in that line,
+  and name it under Changed when the task ends, as made, never as a
+  question to confirm. Ask the user, with `${ask_tool}`, and change no
+  file until they have answered, only when the answer would change the
+  Goal or a criterion, the choice cannot be undone, or the action is not
+  in the Autonomy section (a merge into the default branch, production,
+  deleting data and a force-push never are). When you put a choice to the
+  user, give each option with what it costs (rounds, lines, CI runs, risk)
+  and recommend the smallest that meets the Goal. Write their answer into
+  Notes, and into the Autonomy section when it widens what the work may
+  do, and point the worker to it in the `Supervisor round <n>` line.
 - `done`: check from the files that every step has evidence, and, when
   host code changed, that covering tests and lint (`steps.md` step 4) and
-  the `Review:` line (`steps.md` step 5, using the `reviewer` sub-agent
-  when the diff was ~30 lines or more and not mechanical) are recorded in
-  Findings on the final code. Take the worker's recorded check results,
-  `Review:` verdict and `Not fixed:` lines as given: do not re-review the
-  diff, run checks, or send style or extra-work suggestions back. When a
-  step waited for CI, read its status yourself (on GitHub `gh pr checks
-  <n>` or `gh run view <id>`): reading is not running. Never ask for the
-  full suite. Only when a step's evidence, a final check record, or the
-  `Review:` line on the final code is missing or contradicted by the diff,
-  append `- <today> Supervisor round <n>: <each correction: file, what is
-  missing or wrong, what done looks like>` (after reading any file or
-  pattern you tell the worker to follow) and continue the worker.
+  the `Review:` line (`steps.md` step 5, naming the line count, using
+  `reviewer sub-agent` when the diff was ~30 lines or more and not
+  mechanical, and recording `PASS` / `VERDICT: PASS` on the final code)
+  are recorded in Findings, and that no `Not fixed:` line breaks a
+  Done-when criterion. Take a passing review and check record as given: do
+  not re-review the diff, run checks, or send style or extra-work
+  suggestions back. When a step waited for CI, read its status yourself
+  (on GitHub `gh pr checks <n>` or `gh run view <id>`): reading is not
+  running. Never ask for the full suite. Only when a step's evidence, a
+  final check record, or a valid `Review:` line on the final code is
+  missing or contradicted by the diff, or a `Not fixed:` item breaks a
+  criterion, append `- <today> Supervisor round <n>: <each correction:
+  file, what is missing or wrong, what done looks like>` (after reading
+  any file or pattern you tell the worker to follow) and continue the
+  worker.
 - `stuck`, or the same correction needed a third time: ask the user how
   to go on: another round with a new direction, you taking over, or
   `blocked`. Take over only when they say so, and say so in one line
