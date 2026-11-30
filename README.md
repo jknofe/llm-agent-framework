@@ -442,23 +442,29 @@ whole job; the session you talk to is its lead and stands in for you.
   Claude Code and OpenCode (so it starts without a read turn), and
   `.ai/agent/task/work.md` on Copilot, which stays on every harness for a
   continued worker to re-read. It does every step the task names: the code,
-  the tests, and after them the branch, commit, push, pull request,
-  waiting for CI, dev runs, a tracker comment. Before code ships it asks
-  for a review. It reports with a `Worker round <n>` line in Findings:
-  `review`, `question`, `waiting`, `stuck` or `done`.
-- **The supervisor** answers those reports and does none of the work: it
-  reviews the diff before it ships (the `reviewer` sub-agent for a large
-  one), answers questions as you would from the task file, and asks you
-  only what it cannot decide for you: a changed goal or criterion, a
-  merge, production, deleting data. It trusts CI and the evidence in
-  Findings and runs no check itself: missing or doubtful evidence goes
-  back to the worker. A review finding goes back to the worker as a `Supervisor
-  round` line. The Outcome, `notes.md`, the done-when ticks and `finish`
-  stay with the supervisor.
+  the tests, the review gate (`worker <-> reviewer`, inline only when the
+  diff is under ~30 lines or mechanical), and after them the branch,
+  commit, push, pull request, waiting for CI, dev runs, a tracker comment.
+  It fixes criterion, scope, gotcha and test gaps from the review itself,
+  records any other reviewer note unfixed as `Not fixed:` and the verdict
+  as `Review:` in Findings, and ships without looping back to the
+  supervisor. It stops and reports with a `Worker round <n>` line in
+  Findings only at `question`, `waiting`, `stuck` or `done`.
+- **The supervisor** (`start: supervisor -> worker <-> reviewer`,
+  `question: supervisor <-> worker`, `end: supervisor <- worker`) answers
+  questions as you would from the task file, asks you only what it cannot
+  decide for you (a changed goal or criterion, an irreversible choice, a
+  merge, production, deleting data), and checks the finished record at
+  `done` without review ping-pong. It trusts CI, the check outputs and the
+  `Review:` verdict in Findings and runs no check or diff re-review
+  itself: only a missing or contradicted step record, final check output or
+  `Review:` line goes back to the worker as a `Supervisor round` line. The
+  Outcome, `notes.md`, the done-when ticks and `finish` stay with the
+  supervisor.
 
 Both aim at the smallest thing that meets the task's goal (CONCEPT.md
-section 66). Only what keeps a done-when criterion from being met goes
-back as a correction; any other review finding is one `Not sent back` line
+section 66). Only what keeps a done-when criterion from being met is fixed
+in review; any other review finding stays one `Not fixed:` line
 in Findings, yours to pick up. Between options the smaller one is taken
 and recommended, and a choice put to you comes with each option's cost.
 When you ask for more than the task's criteria once it runs, or reopen one

@@ -47,6 +47,8 @@ def main():
     d = json.loads(f.read_text(encoding="utf-8"))
     check(d.get("instructions") == [".ai/notes.md"],
           f"fresh: the hub is the one entry: {d.get('instructions')}")
+    check(d.get("experimental") == {"subagent_depth": 2},
+          f"fresh: subagent_depth is 2: {d.get('experimental')}")
     check(d.get("permissions"), "fresh: permissions still there")
 
     def reinit(value, extra=None):
@@ -84,16 +86,30 @@ def main():
     check(json.loads(f.read_text())["instructions"] == [".ai/notes.md"],
           "a JSON non-object is replaced")
 
-    # A user's own keys survive a forced re-init (section 87).
+    # A user's own keys survive a forced re-init (section 87), and
+    # `experimental` keeps user keys while enforcing subagent_depth >= 2 (101).
     d = reinit(["docs/a.md"], {"share": "disabled", "model": "p/m",
-                               "mcp": {"x": {"type": "local"}}})
+                               "mcp": {"x": {"type": "local"}},
+                               "experimental": {"todo": True,
+                                                "subagent_depth": 3}})
     check(d.get("share") == "disabled", f"share kept: {d.get('share')}")
     check(d.get("model") == "p/m" and d.get("mcp") == {"x": {"type": "local"}},
           "other user keys kept")
+    check(d.get("experimental") == {"todo": True, "subagent_depth": 3},
+          f"experimental user keys and depth >= 2 kept: {d.get('experimental')}")
     check(d["permissions"], "permissions regenerated beside user keys")
     init(root)
     d2 = json.loads(f.read_text(encoding="utf-8"))
     check(d2 == d, "a second re-init changes nothing")
+    for low_exp in ({"todo": True, "subagent_depth": 1},
+                    {"todo": True, "subagent_depth": True},
+                    {"todo": True}):
+        dlow = reinit(["docs/a.md"], {"experimental": low_exp})
+        check(dlow.get("experimental") == {"todo": True, "subagent_depth": 2},
+              f"low or missing subagent_depth raised to 2: {dlow.get('experimental')}")
+    dbad = reinit(["docs/a.md"], {"experimental": "invalid"})
+    check(dbad.get("experimental") == {"subagent_depth": 2},
+          f"non-dict experimental replaced: {dbad.get('experimental')}")
     f.write_text("{not json", encoding="utf-8")
     init(root)
     check("share" not in json.loads(f.read_text()),
@@ -115,7 +131,10 @@ def main():
     body = [b for n, _d, b in content.command_specs("opencode", "$A", "$A")
             if n == "framework-update"][0]
     check("`instructions` in `.opencode/opencode.json`" in body
-          and "never twice" in body, "the update body names the merge case")
+          and "never twice" in body
+          and "`experimental` in `.opencode/opencode.json`" in body
+          and "subagent_depth" in body,
+          "the update body names the merge cases")
     if FAILS:
         for x in FAILS:
             print(f"FAIL {x}")

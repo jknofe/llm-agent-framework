@@ -85,7 +85,15 @@ def main():
             check("maxTurns: 200" in head or "steps: 200" in head,
                   f"{harness}: turn limit kept")
         if harness == "claude":
-            check("disallowedTools: Agent" in head, "claude: Agent denied")
+            check('matcher: "Agent"' in head and "disallowedTools" not in head,
+                  "claude: Agent guarded for reviewer only")
+        elif harness == "opencode":
+            check('action: subagent, resource: "reviewer", effect: allow'
+                  in head, "opencode: worker may spawn reviewer only")
+        check("<question|waiting|stuck|done>" in work
+              and "<review|" not in work
+              and "Supervisor check" not in do,
+              f"{harness}: worker runs review itself without supervisor ping-pong")
 
         # A model line survives a forced re-init, once, with the long body.
         (root / rel).write_text(models.with_model(agent, "some-model"),

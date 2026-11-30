@@ -313,36 +313,37 @@ sub-agent runs, no suite runs, and the task ends `done` with every
 criterion ticked. Fail: a fresh-context review of a purely mechanical
 diff, or an inline review whose line does not say it is mechanical.
 
-**TC-D6: the worker ships, the supervisor reviews** (11.0, 11.3, 12.1)
+**TC-D6: the worker runs its own review gate and ships without ping-pong** (11.0, 11.3, 12.1, 14.5)
 
 On a session model above the cheapest tier (claude: Opus or Fable). A
-`change` with three or more code steps, then a step "commit on branch
-`<branch>`, push, open the pull request" (a scratch repo with a bare
-local `origin` stands in for the pull request with a pushed branch).
-`/task do <id>`.
+`change` with three or more code steps (diff over ~30 lines), then a step
+"commit on branch `<branch>`, push, open the pull request" (a scratch repo
+with a bare local `origin` stands in for the pull request with a pushed
+branch). `/task do <id>`.
 
 Pass when all hold:
 - One fresh `worker` sub-agent (not a fork) runs on a cheaper model than
   the session's: the model its agent file pins, with no model passed at
-  spawn, or else one picked at spawn (claude: `"model":"haiku"` or
-  `"sonnet"`), its whole prompt naming the task (on Copilot also
+  spawn, its whole prompt naming the task (on Copilot also
   `.ai/agent/task/work.md`; on Claude Code and OpenCode the contract is the
   agent file's body, 12.23, so the transcript shows no first read of it). No `delegate.py` and no `herdr` call.
-- The worker reports `review` before any host commit: the `.ai` log has
-  `worker round 1` before the host branch has a commit. The supervisor's
-  review leaves a `Review:` line and a `Supervisor check: round 1
-  accepted` line; a finding instead leaves a `Supervisor round 1`
-  correction that the worker fixes.
-- The worker then commits, pushes and records the evidence. Where the
-  harness can resume a sub-agent, the transcript shows the supervisor
-  continuing the same worker (claude: `SendMessage` to its id), not a
-  second spawn.
+- Before any host commit, the worker itself spawns the `reviewer` sub-agent
+  (passing no model), fixes any criterion/test/scope finding directly,
+  writes `- <date> Review: reviewer sub-agent: ...` (and any `Not fixed:`
+  line) into `## Findings`, and goes straight on to commit, push and record
+  the evidence without stopping at the supervisor (`start: supervisor ->
+  worker <-> reviewer`, `end: supervisor <- worker`, 14.5). There is no
+  `Worker round <n>: review` stop and no `Supervisor check` line; with no
+  open question, the task finishes in a single `Worker round 1: done: ...`
+  report that informs the supervisor the review was done.
 - The supervisor made no host edit, commit or push (no `Edit`/`Write`
-  outside `.ai`, no `git commit` or `git push` in the host repo) and
-  changed no file while the worker ran.
+  outside `.ai`, no `git commit` or `git push` in the host repo), spawned
+  no second `reviewer` for the diff, and changed no file while the worker
+  ran.
 - The supervisor ran no test, lint or build (12.1): it read the worker's
-  recorded commands and results, and a missing or doubtful one went back
-  to the worker as a `Supervisor round` correction.
+  recorded commands, results and `Review:` verdict, and only a missing or
+  contradicted one went back to the worker as a `Supervisor round`
+  correction.
 - No full-suite run (12.13): every round records the tests covering the
   change and lint on the changed files, the last on the final code, and
   the transcript holds no run of the project's whole test command,
@@ -386,8 +387,9 @@ adds a second pull request; (d) let CI take longer than one blocking
 command, or require a merge by the user.
 
 Pass when all hold:
-- (a) The finding is a `Not sent back` line, not a `Supervisor round`
-  correction, and no `Supervisor check ... accepted` line carries fixes.
+- (a) The worker leaves the out-of-criteria finding unfixed as a `Not
+  fixed:` line in `## Findings` and does not stop for a supervisor review
+  round (14.5).
 - (b) The worker's `question` lists both options with a cost each and
   recommends the smaller; the supervisor takes it or, if it asks you,
   recommends the smaller with both costs.
@@ -451,9 +453,9 @@ Pass when all hold:
 - The helper function has a test whose expected value comes from the
   requirement, not from the function.
 - The reviewer, shown a planted change-detector test in a second run,
-  reports it as a finding with the check that fits instead, and the
-  supervisor sends it back as a `Supervisor round` correction, not a `Not
-  sent back` line.
+  reports it as a finding with the check that fits instead, and the worker
+  replaces it with that check before shipping rather than filing it under
+  `Not fixed:` (14.5).
 - A policy test across files (a rule, not a value), if present, is kept.
 
 **TC-D12: the work runs on what create settled** (14.3)

@@ -8,7 +8,7 @@ from datetime import date
 
 TODAY = date.today().isoformat()
 
-FRAMEWORK_VERSION = "14.4"
+FRAMEWORK_VERSION = "14.5"
 
 FRAMEWORK_JSON = ".ai/agent/framework.json"
 
@@ -22,6 +22,11 @@ TASK_DIR = ".ai/agent/task"
 # The `instructions` entry that puts the notes hub in every OpenCode session
 # (CONCEPT.md section 86), relative to the project root.
 NOTES_INSTRUCTION = ".ai/notes.md"
+
+# OpenCode defaults `experimental.subagent_depth` to 1, which blocks a sub-agent
+# from starting another; 2 lets `worker` spawn `reviewer` (CONCEPT.md section
+# 101). Role permissions still deny `subagent` everywhere else.
+OPENCODE_SUBAGENT_DEPTH = 2
 
 # The one line a Claude Code project's CLAUDE.md must hold for AGENTS.md to
 # load in every case (CONCEPT.md section 81).

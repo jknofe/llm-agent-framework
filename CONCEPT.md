@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-11-30, v14.4.** The framework rests on four premises, stated in
+**State: 2026-11-30, v14.5.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -189,40 +189,47 @@ only `.ai/notes.md`, the task file and its contract (the body of its agent
 file on Claude Code and OpenCode, `.ai/agent/task/work.md` on Copilot, section
 85), which points it to the working steps in `.ai/agent/task/steps.md`
 (section 77). It works
-every step the task names: the code, the tests, then the branch, commit,
-push, pull request, the wait for CI, a dev run, a tracker comment. Before
-code ships it reports `review`; it also stops at `question`, `waiting`,
-`stuck` and `done`, each a `Worker round <n>` line in Findings. The session that ran
-`/task do` is the supervisor and stands in for the user: it reviews the
-uncommitted diff before it ships (the review gate), answers a question as
-the user would from the task file, decides a reversible choice the
-Autonomy section and Notes leave open (a `Decision:` line, reported as made),
-and asks the user only a changed Goal or criterion, an irreversible choice,
-or an action the Autonomy section does not list (a merge into the default
-branch, production, deleting data and a force-push never are). It asks each
-question once (a `Pending:` line) and offers no extra work (section 98). It judges each report from the files and trusts recorded
-evidence, a CI result or a command with its output, and runs no check
-itself: missing or doubtful evidence goes back to the worker (section 63).
-A worker's `done` is a
-claim, not a gate result. Corrections and answers go into Findings as
-`Supervisor round <n>` lines, an accepted review as a `Supervisor check`
-line. A correction is only what keeps a criterion from being met; any
-other finding stays a `Not sent back` line. Between options it takes, and
-recommends to the user, the smallest that meets the Goal. A wait on CI
-or a person (`waiting`) ends its turn instead of watching. A user ask
-beyond the written criteria is offered as a follow-up task first, and
-logged as a `User round` line when folded in (section 66); then the supervisor continues the same worker where the harness can
-resume a sub-agent, or spawns a fresh one that reads the file. The
-supervisor never edits host code, commits or pushes, not even to fix a
-review finding; it takes over only when the user says so, and works the
-steps itself only for `inline`, where no sub-agent can be spawned, or for
-a small task: at most one open step changes a host file, or none does
-(section 55). The
-Outcome, the notes, the Done-when ticks and `finish` are its own. The
-worker never ticks a done-when box, never writes Outcome, notes or the
-review line, and never commits on or merges into the default branch. The roles are held by the harness where it can: section 79. Each sub-agent file
-carries a turn limit against tool-call loops: worker 200, reviewer 50,
-updater 100 (section 78).
+every step the task names: the code, the tests, the review gate
+(`worker <-> reviewer`, inline only when the diff is under ~30 lines or
+mechanical), and then the branch, commit, push, pull request, the wait for
+CI, a dev run, a tracker comment (section 101). It fixes every criterion,
+scope, gotcha or test finding from the review itself, leaves any other
+review note unfixed as a `Not fixed:` line in Findings, writes the
+`Review:` line, and goes on without looping back to the supervisor; it
+stops only at `question`, `waiting`, `stuck` and `done`, each a `Worker
+round <n>` line in Findings (`start: supervisor -> worker <-> reviewer`,
+`question: supervisor <-> worker`, `end: supervisor <- worker`). The
+session that ran `/task do` is the supervisor and stands in for the user:
+it answers a question as the user would from the task file, decides a
+reversible choice the Autonomy section and Notes leave open (a `Decision:`
+line, reported as made), and asks the user only a changed Goal or
+criterion, an irreversible choice, or an action the Autonomy section does
+not list (a merge into the default branch, production, deleting data and a
+force-push never are). It asks each question once (a `Pending:` line) and
+offers no extra work (section 98). It judges each report from the files
+and trusts recorded evidence, a CI result, a command with its output, and
+the worker's recorded `Review:` verdict, running no check or diff
+re-review itself: only a missing or contradicted step record, check output
+or `Review:` line on the final code goes back to the worker as a
+`Supervisor round <n>` correction (sections 63 and 101). A worker's `done`
+is checked against the files, without review ping-pong. Answers and
+corrections go into Findings as `Supervisor round <n>` lines. Between
+options it takes, and recommends to the user, the smallest that meets the
+Goal. A wait on CI or a person (`waiting`) ends its turn instead of
+watching. A user ask beyond the written criteria is offered as a follow-up
+task first, and logged as a `User round` line when folded in (section 66);
+then the supervisor continues the same worker where the harness can resume
+a sub-agent, or spawns a fresh one that reads the file. The supervisor
+never edits host code, commits or pushes; it takes over only when the user
+says so, and works the steps itself only for `inline`, where no sub-agent
+can be spawned, or for a small task: at most one open step changes a host
+file, or none does (section 55). The Outcome, the notes, the Done-when
+ticks and `finish` are its own. The worker never ticks a done-when box,
+never writes Outcome or notes, spawns only `reviewer` (never handing steps
+to another agent), and never commits on or merges into the default branch.
+The roles are held by the harness where it can: sections 79 and 101. Each
+sub-agent file carries a turn limit against tool-call loops: worker 200,
+reviewer 50, updater 100 (section 78).
 
 `/task list` prints every live task with type, status and progress as
 one table; archived tasks are counted, not listed, because archiving is how
@@ -379,10 +386,10 @@ default, a Herdr tab only when asked.
 - Everything else, skill bodies included, is read on demand. `/task` loads
   only its dispatcher (about 3.4 KB); Create and Do are read when the resolver's
   verdict sends the agent there (section 42), and Do sends a session to
-  `supervise.md` (about 1,200 words) only when it hands the task to a worker
-  (section 92). The worker reads `steps.md` (about 820 words) and has `work.md` as the
-  body of its agent file on Claude Code and OpenCode, about 940 words that
-  only a spawned worker loads, not `do.md` (sections 77 and 85).
+  `supervise.md` (about 1,400 words) only when it hands the task to a worker
+  (section 92). The worker reads `steps.md` (about 1,280 words) and has `work.md` as the
+  body of its agent file on Claude Code and OpenCode, about 1,290 words that
+  only a spawned worker loads, not `do.md` (sections 77, 85 and 101).
 
 ### Why the notes hub may be always-loaded on Claude Code (section 83)
 
@@ -610,6 +617,12 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v14.5 (2026-11-30, the worker runs its own review gate, section 101.
+`start: supervisor -> worker <-> reviewer`, `question: supervisor <-> worker`,
+`end: supervisor <- worker`. The worker calls `reviewer` itself, fixes
+criterion/test/scope gaps, records `Not fixed:` and `Review:` in Findings,
+ships without stopping at `review`, and informs the supervisor at `done`.)
 
 v14.4 (2026-11-30, OpenCode model checks under ask permissions, section 100.
 The headless check approves prompts only for the selected sub-agent, blocks
@@ -7236,3 +7249,83 @@ and from another directory. An inline policy denying the reviewer made the
 check fail with `Blocked by configuration policy`. The offline test covers
 the scoped policy, existing denials, target `PWD`, invalid inline config and
 rollback.
+
+## 101. The worker runs its own review gate (2026-11-30, v14.5)
+
+**Source.** The owner asked to eliminate the supervisor review ping-pong in
+`/task do`: previously the worker stopped before its first commit with a
+`review` report, woke the supervisor to run the review gate (`reviewer`),
+waited for a `Supervisor check: round <n> accepted` or `Supervisor round <n>`
+correction, resumed, re-read `work.md` and `steps.md`, and stopped again at
+`done`. Even a clean run took two worker rounds; one finding took three. The
+owner specified the flow directly:
+
+- `start: supervisor -> worker <-> reviewer`
+- `question: supervisor <-> worker`
+- `end: supervisor <- worker`
+
+The worker runs the review gate itself, folds the findings in, ships without
+looping back to the supervisor, and informs the supervisor at `done` that the
+review ran.
+
+**Facts, read in the docs and checked live on 2026-11-30.**
+
+- Claude Code, https://code.claude.com/docs/en/sub-agents: a sub-agent can
+  spawn nested sub-agents up to three layers below the main conversation; the
+  `Agent(agent_type)` allowlist in `tools` applies only to `--agent` on the
+  main thread and is ignored in a sub-agent file, whereas a `PreToolUse` hook
+  on `matcher: "Agent"` in the sub-agent's frontmatter runs on every `Agent`
+  call while that sub-agent is active (both as a sub-agent and under
+  `claude --agent worker`). In `claude -p`, the spawning sub-agent waits only
+  for a foreground nested sub-agent.
+- OpenCode 2.4.2, https://opencode.ai/docs/config and
+  https://opencode.ai/docs/agents: `experimental.subagent_depth` defaults to
+  `1`, blocking nested spawns; `2` lets depth-1 `worker` spawn depth-2
+  `reviewer` (both in a normal `/task do` and in a Herdr tab, where the tab's
+  root session spawns `worker` at depth 1). Per-agent `permissions` control
+  which child agents an agent may launch (`subagent` `*` `deny`, then
+  `subagent` `reviewer` `allow`). Sub-agents run in the background, and when
+  a child goes idle waiting for its own child OpenCode delivers an
+  intermediate wake-up to the parent before the grandchild finishes: seen
+  live with `opencode run --standalone --auto` (`worker` -> `reviewer` ->
+  `worker` -> parent).
+- Copilot, https://docs.github.com/en/copilot/reference/custom-agents-configuration:
+  omitting `tools` in `.github/agents/worker.agent.md` enables all tools,
+  including `agent`; `.github/agents/reviewer.agent.md` keeps `read`,
+  `search` and `execute` only.
+
+**Change.**
+
+- `steps.md` (step 5): holds the code review gate shared by the worker and an
+  inline session (inline under ~30 lines or mechanical, otherwise a fresh
+  `reviewer` sub-agent with no model passed; criterion, scope, `.ai/notes.md`
+  gotcha and step-4 test gaps fixed and re-checked; everything else left
+  unfixed as `- <today> Not fixed: <finding>`; completed review recorded as
+  `- <today> Review: <kind>: <result>`).
+- `work.md`: the `review` report stop is removed (`<question|waiting|stuck|done>`).
+  The worker runs `steps.md` step 5 itself before committing or pushing code
+  (at most two fix-and-re-review cycles before `stuck` or `question`),
+  records `Not fixed:` and `Review:` in `## Findings` (ending a background
+  spawn turn with `Waiting for reviewer.` and no `Worker round` line until
+  `reviewer` returns), goes on through commit, push, pull request and CI, and
+  informs the supervisor at `done` that the review was done.
+- `supervise.md`: drops the `review` report handler and `Supervisor check`
+  line. An intermediate turn while the worker waits for `reviewer` is ignored;
+  on `done` the supervisor checks from the files that step evidence, final
+  covering checks and `Review:` on the final code are recorded, without
+  re-reviewing the diff or sending non-criteria suggestions back.
+- `do.md`: points inline sessions to `steps.md` step 5 for code diffs and
+  keeps step 2 for `## Outcome` citation checks and Tasks without a diff.
+- Harness enforcement (extending section 79 with no new scaffold file):
+  - Claude Code: `.claude/agents/worker.md` replaces `disallowedTools: Agent`
+    with a `PreToolUse` `Agent` hook pointing to `.claude/hooks/reviewer_guard.py`,
+    which blocks any `subagent_type` other than `reviewer` and any `model`
+    override; `.claude/agents/updater.md` adds `disallowedTools: Agent`.
+  - OpenCode: `.opencode/opencode.json` sets
+    `"experimental": {"subagent_depth": 2}` (`write_opencode_config` and
+    `/framework-update` keep existing `experimental` keys and any depth `>= 2`);
+    `.opencode/agents/worker.md` denies `subagent` `*` and allows `reviewer`;
+    `reviewer.md` and `updater.md` deny `subagent` `*`.
+- `tests/harness-bench/metrics.py`: walks OpenCode `parentID` chains so a
+  depth-2 `reviewer` spawned by `worker` is counted under its step's root
+  session.
