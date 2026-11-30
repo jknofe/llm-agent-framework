@@ -117,15 +117,30 @@ def main():
     check(rc == 0 and not ht.called and gate(root).returncode == 0,
           "copilot: lines written, no test claimed")
 
-    # OpenCode is tested, not just written (CONCEPT.md section 60).
+    # OpenCode is tested, not just written (CONCEPT.md sections 60 and 101),
+    # including the 2-hop worker -> reviewer check when both are set.
     root = project("opencode")
     with mock.patch.object(models, "headless_test",
-                           return_value=(True, "ran")) as ht:
+                           return_value=(True, "ran")) as ht, \
+         mock.patch.object(models, "opencode_nested_test",
+                           return_value=(True, "nested ok")) as nt:
         rc = models.cmd_models(root, args(worker="p/w", reviewer="p/r#high"))
-    check(rc == 0 and ht.call_count == 2 and
-          ht.call_args.args[2:] == ("opencode", "p/r#high"),
-          f"opencode: both roles tested with harness and name: {ht.call_args}")
+    check(rc == 0 and ht.call_count == 2 and nt.call_count == 1 and
+          ht.call_args.args[2:] == ("opencode", "p/r#high") and
+          nt.call_args.args == (root, "p/r#high"),
+          f"opencode: both roles and nested hop tested: {ht.call_args}, {nt.call_args}")
     check(reloads == [root], f"opencode: the server reloaded once: {reloads}")
+    w_before = (root / const.AGENT_FILES["opencode"]["worker"]).read_text(encoding="utf-8")
+    r_before = (root / const.AGENT_FILES["opencode"]["reviewer"]).read_text(encoding="utf-8")
+    with mock.patch.object(models, "headless_test",
+                           return_value=(True, "ran")), \
+         mock.patch.object(models, "opencode_nested_test",
+                           return_value=(False, "subagent_depth blocked")):
+        rc_fail = models.cmd_models(root, args(worker="p/w2", reviewer="p/r2"))
+    check(rc_fail == 1 and
+          (root / const.AGENT_FILES["opencode"]["worker"]).read_text(encoding="utf-8") == w_before and
+          (root / const.AGENT_FILES["opencode"]["reviewer"]).read_text(encoding="utf-8") == r_before,
+          "opencode: failed nested check rolls back both files")
 
     def info(**m):
         return {"info": {"model": m}}
@@ -249,6 +264,55 @@ def main():
             ok, detail = models.opencode_test(root, "worker", "p/m")
             check(not ok and "policies" in detail and not run.called,
                   "invalid policy list fails closed before spawning")
+
+        # Nested worker -> reviewer check (section 101).
+        sonnet = {"providerID": "claude-agent", "id": "sonnet", "variant": "medium"}
+
+        def nested_fake(grandchild_id="ses_grand", gran=sonnet):
+            events = [{"type": "tool_use", "sessionID": "ses_parent",
+                       "part": {"tool": "subagent", "state": done}},
+                      {"type": "text", "sessionID": "ses_parent",
+                       "part": {"text": "SUBAGENT_REPLY: hello"}}]
+
+            def nrun(cmd, **kw):
+                if cmd[1] == "run":
+                    cfg = json.loads(kw["env"]["OPENCODE_CONFIG_CONTENT"])
+                    pol = cfg.get("policies", [])
+                    check({"action": "tool.use", "resource": "subagent:worker",
+                           "effect": "allow"} in pol and
+                          {"action": "tool.use", "resource": "subagent:reviewer",
+                           "effect": "allow"} in pol,
+                          "nested check permits worker and reviewer only")
+                    return subprocess.CompletedProcess(
+                        cmd, 0, "\n".join(json.dumps(e) for e in events), "")
+                if cmd[1:3] == ["session", "export"]:
+                    sid = cmd[3]
+                    if sid == "ses_child":
+                        msg = (f'<background-result sessionID="{grandchild_id}">'
+                               if grandchild_id else "hello")
+                        return subprocess.CompletedProcess(
+                            cmd, 0, json.dumps({"info": {"model": haiku},
+                                                "messages": [{"text": msg}]}), "")
+                    return subprocess.CompletedProcess(
+                        cmd, 0, json.dumps({"info": {"model": gran}}), "")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            return nrun
+
+        with mock.patch.object(models.subprocess, "run", nested_fake()):
+            ok, detail = models.opencode_nested_test(
+                root, "claude-agent/sonnet#medium")
+        check(ok and "claude-agent/sonnet#medium" in detail,
+              f"nested check passes when grandchild ran on reviewer model: {detail}")
+        with mock.patch.object(models.subprocess, "run", nested_fake(grandchild_id="")):
+            ok, detail = models.opencode_nested_test(
+                root, "claude-agent/sonnet#medium")
+        check(not ok and "subagent_depth" in detail,
+              f"nested check fails when worker spawned no reviewer: {detail}")
+        with mock.patch.object(models.subprocess, "run", nested_fake(gran=haiku)):
+            ok, detail = models.opencode_nested_test(
+                root, "claude-agent/sonnet#medium")
+        check(not ok and "not honored" in detail,
+              f"nested check fails when grandchild model differs: {detail}")
     with mock.patch.object(models, "opencode_bin", return_value=None):
         ok, detail = models.opencode_test(root, "worker", "p/m")
     check(not ok and "not on PATH" in detail, "opencode: no binary")

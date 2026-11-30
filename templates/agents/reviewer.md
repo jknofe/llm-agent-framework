@@ -49,5 +49,15 @@ ${coverage}
   target distro/registry, not just whether the files are well-formed.
 
 Report only gaps that affect correctness or the stated requirements, with
-file and line references. Do not report style preferences. If the work is
-sound, say so plainly; do not invent findings to have something to report.
+file and line references. Classify every finding and end with one verdict
+line:
+- `BLOCKING: <file:line> - <gap>` for anything that keeps a Done-when
+  criterion from being met, breaks correctness or something outside the
+  stated scope, violates a constraint in `.ai/notes.md`, is a
+  change-detector test, or leaves new or changed logic without a test (or,
+  for an Outcome, an unsupported claim or a citation that does not hold).
+- `NOTE: <file:line> - <observation>` for an optional observation outside
+  the stated criteria worth recording; never report style preferences, and
+  do not invent notes to have something to say.
+End your reply with `VERDICT: PASS` when there is no `BLOCKING:` line, or
+`VERDICT: FIX` when any `BLOCKING:` line is present.

@@ -133,6 +133,9 @@ def main():
     # Claude: the hook sits in the reviewer's and worker's frontmatter, not in
     # settings. Reviewer guards Bash; worker guards Agent -> reviewer only.
     rv = content.render_reviewer_agent()
+    check("BLOCKING:" in rv and "NOTE:" in rv and
+          "VERDICT: PASS" in rv and "VERDICT: FIX" in rv,
+          "reviewer classifies findings and emits an explicit verdict")
     head = rv.split("\n---")[0]
     check("PreToolUse" in head and 'matcher: "Bash"' in head and
           '.claude/hooks/reviewer_guard.py' in head,

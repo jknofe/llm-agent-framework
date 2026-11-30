@@ -34,6 +34,16 @@ TEST_PROMPT = ("This is the framework's model check (`init-agent --models`), "
                "prompt 'Model check from init-agent, not a task: reply with "
                "the single word hello and do nothing else.' Then print one "
                "line: SUBAGENT_REPLY: followed by its reply, nothing else.")
+NESTED_PROMPT = (
+    "This is the framework's nested model check (`init-agent --models`), "
+    "the sanctioned check that worker can spawn reviewer. Use the subagent "
+    "tool with agent worker and the prompt 'Model check from init-agent, not "
+    "a task: use the subagent tool with agent reviewer and the prompt "
+    "\"Model check from init-agent, not a task: reply with the single word "
+    "hello and do nothing else.\", wait for its reply, and reply with that "
+    "single word only.' Wait for worker's reply, then print one line: "
+    "SUBAGENT_REPLY: followed by its reply, nothing else."
+)
 TOOL_WORDS = {"claude": ("Agent", "subagent_type"),
               "opencode": ("subagent", "agent")}
 REPLY = re.compile(r"^SUBAGENT_REPLY:\s*\W*hello\W*$", re.I | re.M)
@@ -127,19 +137,8 @@ def ran_on(export: dict) -> str:
     return f"{name}#{variant}" if variant and variant != "default" else name
 
 
-def opencode_test(root: Path, role: str, value: str) -> tuple:
-    """`opencode run` spawns the role through its `subagent` tool. The verdict
-    is the reply line plus the sub-agent's exported session: it records the
-    model the sub-agent ran on, which must be the one the file names. Both
-    sessions are deleted afterwards (the parent's deletes its children).
-
-    `--standalone`: a private server reads the agent file now. stdin is
-    closed because `opencode run` waits on it otherwise. `--auto` lets the
-    headless check approve the requested subagent when permissions say ask;
-    a temporary policy blocks all other tools and keeps existing denials."""
-    oc = opencode_bin()
-    if not oc:
-        return False, "the `opencode` command is not on PATH"
+def _opencode_env(root: Path, allowed_roles: tuple) -> tuple:
+    """(base_env, guarded_env, error) for a headless OpenCode model check."""
     base_env = os.environ.copy()
     # OpenCode uses PWD for project discovery even when subprocess cwd differs.
     base_env["PWD"] = str(root.resolve())
@@ -158,11 +157,12 @@ def opencode_test(root: Path, role: str, value: str) -> tuple:
         if not isinstance(legacy_policies, list):
             raise ValueError("experimental policies is not a list")
     except ValueError:
-        return False, "OPENCODE_CONFIG_CONTENT has invalid JSON or policies; " \
-                      "the model check cannot restrict tools"
-    guard = [{"action": "tool.use", "resource": "*", "effect": "deny"},
-             {"action": "tool.use", "resource": f"subagent:{role}",
-              "effect": "allow"}]
+        return None, None, ("OPENCODE_CONFIG_CONTENT has invalid JSON or "
+                            "policies; the model check cannot restrict tools")
+    guard = [{"action": "tool.use", "resource": "*", "effect": "deny"}] + [
+        {"action": "tool.use", "resource": f"subagent:{r}", "effect": "allow"}
+        for r in allowed_roles
+    ]
     # Keep every existing hard denial after the exception: never widen policy.
     denials = [p for p in policies + legacy_policies if isinstance(p, dict) and
                p.get("action") == "tool.use" and p.get("effect") == "deny"]
@@ -172,6 +172,25 @@ def opencode_test(root: Path, role: str, value: str) -> tuple:
                                    if k != "policies"}
     overlay["policies"] = policies + legacy_policies + guard + denials
     env["OPENCODE_CONFIG_CONTENT"] = json.dumps(overlay)
+    return base_env, env, None
+
+
+def opencode_test(root: Path, role: str, value: str) -> tuple:
+    """`opencode run` spawns the role through its `subagent` tool. The verdict
+    is the reply line plus the sub-agent's exported session: it records the
+    model the sub-agent ran on, which must be the one the file names. Both
+    sessions are deleted afterwards (the parent's deletes its children).
+
+    `--standalone`: a private server reads the agent file now. stdin is
+    closed because `opencode run` waits on it otherwise. `--auto` lets the
+    headless check approve the requested subagent when permissions say ask;
+    a temporary policy blocks all other tools and keeps existing denials."""
+    oc = opencode_bin()
+    if not oc:
+        return False, "the `opencode` command is not on PATH"
+    base_env, env, err = _opencode_env(root, (role,))
+    if err:
+        return False, err
     quiet = dict(cwd=root, capture_output=True, text=True,
                  stdin=subprocess.DEVNULL, env=base_env)
     try:
@@ -219,6 +238,72 @@ def opencode_test(root: Path, role: str, value: str) -> tuple:
         return False, f"the sub-agent ran on {ran}, not {value}: the agent " \
                       "file was not honored"
     return True, f"replied hello; sub-agent ran on {ran}"
+
+
+def opencode_nested_test(root: Path, reviewer_value: str) -> tuple:
+    """Prove `worker -> reviewer` works at depth 2 on OpenCode (CONCEPT.md
+    section 101): `experimental.subagent_depth` is honored, `worker` can
+    spawn `reviewer`, and the grandchild session ran on `reviewer`'s model."""
+    oc = opencode_bin()
+    if not oc:
+        return False, "the `opencode` command is not on PATH"
+    base_env, env, err = _opencode_env(root, ("worker", "reviewer"))
+    if err:
+        return False, err
+    quiet = dict(cwd=root, capture_output=True, text=True,
+                 stdin=subprocess.DEVNULL, env=base_env)
+    try:
+        run = subprocess.run([oc, "run", "--standalone", "--auto", "--format",
+                              "json", NESTED_PROMPT],
+                             timeout=TEST_TIMEOUT, **{**quiet, "env": env})
+    except subprocess.TimeoutExpired:
+        return False, f"no answer within {TEST_TIMEOUT} s"
+    texts, child, parent, error = [], None, None, ""
+    for line in run.stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        parent = parent or event.get("sessionID")
+        part = event.get("part") or {}
+        if event.get("type") == "text":
+            texts.append(part.get("text", ""))
+        elif (event.get("type") == "tool_use"
+              and part.get("tool") == "subagent"):
+            state = part.get("state") or {}
+            found = re.search(r'sessionID[=:]\s*"?([\w-]+)',
+                              str(state.get("output") or state.get("error")))
+            child = child or (state.get("metadata") or {}).get("sessionID") \
+                or (found.group(1) if found else None)
+            if state.get("status") == "error":
+                error = str(state.get("error") or "")
+    grandchild, gran = None, ""
+    if child:
+        wexp = subprocess.run([oc, "session", "export", child], **quiet)
+        for cand in re.findall(r'sessionID[=:\\"\s]+(ses_[\w-]+)', wexp.stdout):
+            if cand not in (parent, child):
+                grandchild = cand
+                break
+    if grandchild:
+        rexp = subprocess.run([oc, "session", "export", grandchild], **quiet)
+        try:
+            gran = ran_on(json.loads(rexp.stdout))
+        except ValueError:
+            pass
+    if parent:
+        subprocess.run([oc, "session", "delete", parent], **quiet)
+    reply = "\n".join(texts)
+    if not REPLY.search(reply):
+        why = error or reply.strip() or run.stderr.strip() or "no reply"
+        return False, why[:400]
+    if not grandchild or not gran:
+        return False, ("worker replied hello without a recorded reviewer "
+                       "child session (check experimental.subagent_depth: 2 "
+                       "in .opencode/opencode.json)")
+    if reviewer_value.strip() != gran:
+        return False, (f"nested reviewer ran on {gran}, not {reviewer_value}: "
+                       "the reviewer agent file was not honored")
+    return True, f"worker spawned reviewer on {gran}"
 
 
 def reload_opencode(root: Path):
@@ -275,13 +360,14 @@ def cmd_models(root: Path, args) -> int:
                   "session's model, not a choice).", file=sys.stderr)
             return 2
 
-    saved, failed = [], False
+    saved, failed, backups = [], False, {}
     for role in ROLES:
         value = wanted[role]
         if value is None:
             continue
         path = files[role]
         before = path.read_text(encoding="utf-8")
+        backups[role] = before
         path.write_text(with_model(before, value), encoding="utf-8")
         if args.no_test:
             saved.append(role)
@@ -302,6 +388,24 @@ def cmd_models(root: Path, args) -> int:
             path.write_text(before, encoding="utf-8")
             failed = True
             print(f"{role}: {value} FAILED, not saved. {detail}")
+    if (harness == "opencode" and not args.no_test and not failed
+            and set(saved) & {"worker", "reviewer"}
+            and usable(current(files["worker"]))
+            and usable(current(files["reviewer"]))):
+        rmodel = current(files["reviewer"])
+        print("worker -> reviewer: testing nested sub-agent spawn ...",
+              flush=True)
+        ok, detail = opencode_nested_test(root, rmodel)
+        if ok:
+            print(f"worker -> reviewer: OK ({detail})")
+        else:
+            for r in ("worker", "reviewer"):
+                if r in backups:
+                    files[r].write_text(backups[r], encoding="utf-8")
+                    if r in saved:
+                        saved.remove(r)
+            failed = True
+            print("worker -> reviewer: FAILED, rolled back. " + detail)
     if saved:
         if harness == "opencode":
             reload_opencode(root)
