@@ -306,43 +306,30 @@ def render_reviewer_agent() -> str:
     checks whichever the task produced."""
     return render.fill(
         "agents/reviewer.md",
-        coverage=("- Every Done-when criterion is met and covered by the check "
-                  "that fits it,\n  in the diff or as a result recorded in "
-                  "Findings: a test for logic, its\n  linter or validator "
-                  "for a declarative file.\n"
-                  "- Every claim in Outcome cites evidence in Findings, the "
-                  "evidence was\n  produced in this task rather than "
-                  "inferred, and the answer fits the\n  question in Goal. "
-                  "An unsupported claim is a gap even if it sounds right.\n"
-                  "- Every file-and-line citation the Outcome rests on "
-                  "holds: open it and\n  confirm the source says what the "
-                  "claim says. Spot-check up to three\n  citations in "
-                  "Findings that the Outcome does not use."),
         desc=("Adversarial fresh-context review of a task's result (diff, "
               "Outcome, or both) against its Done-when criteria. Use for "
               "the review gate in /task do."),
-        max_turns=ROLE_TURNS["reviewer"], project_dir="$CLAUDE_PROJECT_DIR",
-        input_block=("Input: the task file `.ai/tasks/<id>/task.md` (Goal, "
-                     "Done when, Findings,\nOutcome) plus the code diff, "
-                     "if the task changed code, and\n"
-                     "`.ai/tasks/<id>/evidence.md` where a finding points "
-                     "at it. A prompt that\nsays it is init-agent's model "
-                     "check is not a review: give the one-word\nreply it "
-                     "asks for and do nothing else."))
+        max_turns=ROLE_TURNS["reviewer"], project_dir="$CLAUDE_PROJECT_DIR")
 
 def render_opencode_reviewer() -> str:
     """The same reviewer as an OpenCode V2 agent: a sub-agent by frontmatter,
-    with edits and nested spawns denied where the claude agent lists its
-    read-only tools."""
+    with a default-deny allowlist (`*` deny, then read/glob/grep and
+    REVIEWER_SHELL) so skills, Code Mode, web tools and MCP servers are
+    omitted from its prompt (CONCEPT.md section 103)."""
     desc, body = _split_frontmatter(render_reviewer_agent())
     return ("---\n"
             f'description: "{desc}"\n'
             "mode: subagent\n"
             f"steps: {ROLE_TURNS['reviewer']}\n"
             "permissions:\n"
-            '  - { action: edit, resource: "*", effect: deny }\n'
-            '  - { action: subagent, resource: "*", effect: deny }\n'
-            '  - { action: shell, resource: "*", effect: deny }\n'
+            '  - { action: "*", resource: "*", effect: deny }\n'
+            '  - { action: read, resource: "*", effect: allow }\n'
+            '  - { action: read, resource: "*.env", effect: ask }\n'
+            '  - { action: read, resource: "*.env.*", effect: ask }\n'
+            '  - { action: read, resource: "*.env.example", effect: allow }\n'
+            '  - { action: glob, resource: "*", effect: allow }\n'
+            '  - { action: grep, resource: "*", effect: allow }\n'
+            '  - { action: external_directory, resource: "*", effect: allow }\n'
             + "".join(f'  - {{ action: shell, resource: "{cmd} *", '
                       'effect: allow }\n' for cmd in REVIEWER_SHELL) +
             "---\n"
