@@ -8,7 +8,7 @@ from datetime import date
 
 TODAY = date.today().isoformat()
 
-FRAMEWORK_VERSION = "14.1"
+FRAMEWORK_VERSION = "14.7"
 
 FRAMEWORK_JSON = ".ai/agent/framework.json"
 
@@ -22,6 +22,11 @@ TASK_DIR = ".ai/agent/task"
 # The `instructions` entry that puts the notes hub in every OpenCode session
 # (CONCEPT.md section 86), relative to the project root.
 NOTES_INSTRUCTION = ".ai/notes.md"
+
+# OpenCode defaults `experimental.subagent_depth` to 1, which blocks a sub-agent
+# from starting another; 2 lets `worker` spawn `reviewer` (CONCEPT.md section
+# 101). Role permissions still deny `subagent` everywhere else.
+OPENCODE_SUBAGENT_DEPTH = 2
 
 # The one line a Claude Code project's CLAUDE.md must hold for AGENTS.md to
 # load in every case (CONCEPT.md section 81).
@@ -56,16 +61,13 @@ SKILL_EFFORT = {"explore": "medium", "task": "medium",
 # permission list lacks it does not abort the invocation.
 SKILL_ALLOWED_TOOLS = {"framework-models": "tasks.py"}
 
-# The harnesses this generator renders. Hermes was the third until 10.0
-# (CONCEPT.md section 43); a scaffold still stamped `hermes` is recognized
-# only so init can switch it to one of these.
+# The harnesses this generator renders.
 HARNESSES = ["claude", "copilot", "opencode"]
 # Each harness's tool for asking the user a question in a dialog (CONCEPT.md
 # section 76). Claude Code's and Copilot's own prompts push theirs; OpenCode's
 # does not, so AGENTS.md names it.
 ASK_TOOL = {"claude": "AskUserQuestion", "copilot": "ask_user",
             "opencode": "question"}
-RETIRED_HARNESSES = {"hermes": ".agents/skills"}
 
 COPILOT_HOOKS_DIR = ".github/hooks"
 
@@ -86,8 +88,6 @@ HARNESS_ENTRY_PATHS = {
     "opencode": [f"{OPENCODE_DIR}/commands", f"{OPENCODE_DIR}/agents",
                  f"{OPENCODE_DIR}/plugins", f"{OPENCODE_DIR}/hooks",
                  f"{OPENCODE_DIR}/opencode.json"],
-    # Retired in 10.0, kept so a switch away from it reports leftovers.
-    "hermes": [".agents/skills", ".agents/hooks"],
 }
 
 # The sub-agents and where each harness keeps their agent files: the two of

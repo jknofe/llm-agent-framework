@@ -59,11 +59,13 @@ a host file, or none does (an investigation, a test campaign that only
 records findings). Count the steps in the task file, not the files they
 touch: two steps that edit the same file are two steps. Do not judge size
 any other way, and documentation counts like code. When you work them
-yourself, read `steps.md` in the turn of step 1, not in one of its own; where it says the
-review gate runs, that is step 2 here. Your first line, before
-any other tool call, names the decision and the count: `Inline: 1 of 3
-steps edits a host file.` or `Worker: 3 of 4 steps edit host files.`
-Otherwise a worker does the steps and you supervise: read
+yourself, read `steps.md` in the turn of step 1, not in one of its own:
+its step 5 is the code review gate (if `reviewer` cannot be spawned
+because you are yourself a sub-agent or the harness has none, stop and
+ask the user). Your first line, before any other tool call, names the
+decision and the count: `Inline: 1 of 3 steps edits a host file.` or
+`Worker: 3 of 4 steps edit host files.` Otherwise a worker does the
+steps, its own review gate included, and you supervise: read
 `${task_dir}/supervise.md` (in the turn of step 1) and follow it. It
 holds how you hand the task over and how you judge, answer and continue
 each report; a session that works the task itself never reads it.
@@ -90,50 +92,35 @@ after the user changed a setting; drop the workaround once that goes
 through. Do not retry a denied action yourself: auto mode treats that as
 a bypass.
 
-2. Review gate, sized to the result: before code ships (`steps.md` step 1) and
-   before declaring the task done, check it against every Done-when
-   criterion.
-   - What to check: for a code diff, that it meets the criteria and
-     changes nothing outside the task. The task's diff is `git diff --`
-     its claimed files, against the branch's base once committed; a
-     changed file another running task claimed is that task's, not scope
-     creep. For an Outcome (bug cause,
-     investigation answer, test results), that every claim cites
-     evidence recorded in Findings, that the evidence was produced in
-     this task (the reproduction was run, the command was executed, the
-     doc was read) rather than inferred, and that the answer fits the
-     question in Goal. A task with both gets both checks. Whoever
-     reviews opens every file-and-line citation the Outcome rests on and
-     confirms the source says what the claim says; citations in Findings
-     that the Outcome does not use (a ruled-out hypothesis, a side note)
-     are spot-checked, up to three. A citation that does not hold is
-     corrected, or its claim withdrawn.
-   - How: size and kind decide, not the number of steps. Check inline
-     when both the diff and the Outcome are under ~30 lines each (a task
-     with no diff counts only its Outcome), or when the diff is
-     mechanical: a rename, a move, a reformat, or a regenerated file,
-     with no logic changed. Otherwise the review goes to a fresh context,
-     however simple it looks.
-     A fresh context means the `reviewer` sub-agent, whose model is the
-     `model:` line of its agent file: pass no model at spawn. When the
-     harness returns from the spawn before the reviewer has finished, wait
-     for its verdict: nothing is reviewed until it arrives. If it cannot
-     be spawned (you are yourself a sub-agent, or the harness has none),
-     stop and ask the user: there is no fallback to another agent and no
-     self-review of a result that needs a fresh context.
-   - A review reads and runs nothing: no test, lint, build or run of the
-     code. It judges the diff, the task file, the results recorded in
-     Findings and the `evidence.md` a finding points at; a missing or contradicted result is a finding for the
-     worker.
-   If the diff touches build, test, or CI wiring, also cross-check
-   captured constraints: for each build, test, or CI gotcha in
-   `.ai/notes.md`, confirm the diff honors it. Gaps that affect
-   correctness or the stated criteria get fixed, by the worker when one
-   works the task; the rest is a `Not sent back` line, as above.
-   Append one line to Findings, `- <today> Review: <kind>: <result>`,
-   where kind is inline or `reviewer` sub-agent; an inline review of a diff over ~30 lines names why it
-   is mechanical (`inline (mechanical: rename)`). Sizing down the gate is allowed; skipping it silently is
-   not, and `/task list` flags a done task without this line.
+2. Review gate before closing:
+   - Code diff: when you worked the steps yourself (`inline` or a small
+     task), `steps.md` step 5 ran on the diff before any host commit or
+     push, and before this step on uncommitted edits; when a worker
+     worked the task, it ran `steps.md` step 5 itself and recorded its
+     `Review:` (and any `Not fixed:`) line in Findings (`supervise.md`).
+   - Outcome (bug cause, investigation answer, test results, or any task
+     with no host diff): draft `## Outcome` (step 3) and check that every
+     claim cites evidence recorded in Findings, that the evidence was
+     produced in this task (the reproduction was run, the command was
+     executed, the doc was read) rather than inferred, and that the
+     answer fits the question in Goal. Check inline when Outcome is under
+     ~30 lines; otherwise spawn a fresh `reviewer` sub-agent, passing no
+     model (its agent file names one), and wait for its verdict (stop and
+     ask the user if it cannot be spawned). Whoever reviews opens every
+     file-and-line citation Outcome rests on and confirms the source says
+     what the claim says; citations in Findings that Outcome does not use
+     (a ruled-out hypothesis, a side note) are spot-checked, up to three.
+     A citation that does not hold is corrected, or its claim withdrawn.
+     A review reads and runs nothing: no test, lint, build or run of the
+     code.
+   - Ensure Findings holds `- <today> Review: <kind>: <result>`, naming
+     the line count (`inline (<n> lines): PASS ...`, `inline (mechanical:
+     <why>, <n> lines): PASS`, or `reviewer sub-agent (<n> lines):
+     VERDICT: PASS ...`; when a worker already wrote the diff's `Review:`
+     line and Outcome only restates that shipped change, keep its line,
+     otherwise append one covering Outcome). Sizing down the gate is
+     allowed; skipping it silently is not, and `/task list` flags a done
+     task without this line.
 3. Record. Everything this step and the review gate write into the task
    file (the Outcome, a `Review:` line or a `Delegation:` line not yet
    written) goes in with one edit, and the notes edits in the same turn.

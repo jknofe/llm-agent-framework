@@ -2,6 +2,7 @@
 name: updater
 description: ${desc}
 maxTurns: ${max_turns}
+disallowedTools: Agent
 ---
 You run this project's framework update. Read
 `${update_file}`

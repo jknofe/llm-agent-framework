@@ -8,9 +8,9 @@ session that works a task itself instead of handing it to a worker. Both roles w
    when it is done (`tasks.py tick <id> steps <n>...`, several numbers
    in one call); a session working the task itself may leave the ticks to
    its closing call (`finish ... --tick-steps`). Code ships through
-   the review gate: before its first commit, and before a push of code
-   changed since the last review, the review gate runs on the uncommitted diff
-   (a worker asks for it with a `review` report).
+   the review gate (step 5): before its first commit, before a push of
+   code changed since the last review, and before finishing on unreviewed
+   host changes, review the uncommitted diff.
 2. Record findings as they happen, not at the end: append each to
    `## Findings`, dated, telegraphic, one line of at most ~200
    characters: the claim and one pointer to its evidence (file and line,
@@ -67,6 +67,51 @@ session that works a task itself instead of handing it to a worker. Both roles w
    detector, and is kept: it asserts a rule, not a value (every database
    module passes its storage size; the cleanup workflow removes every
    deployment the deploy script registers).
+5. Review gate on code changes. Run it after covering tests and lint pass
+   on the code to ship:
+   - What to check: that the task's diff (`git diff --` its claimed files,
+     against the branch's base once committed; a file another running task
+     claimed is that task's, not scope creep) meets every Done-when
+     criterion, changes nothing outside the task, honors the test rules of
+     step 4, and, when it touches build, test or CI wiring, honors every
+     build, test or CI gotcha in `.ai/notes.md`.
+   - How: size and kind decide, not the number of steps. Check inline when
+     the diff is under ~30 lines, or when it is mechanical: a rename, a
+     move, a reformat, or a regenerated file, with no logic changed.
+     Otherwise spawn a fresh `reviewer` sub-agent, passing no model (its
+     agent file names one), with the one-line prompt
+     `Review task <id> (.ai/tasks/<id>/task.md); claimed files: <paths> (uncommitted diff)`
+     (or `base <ref>` once committed), and wait for its `VERDICT:` line:
+     nothing is reviewed until it arrives, and there is no fallback to
+     another agent and no self-review of a diff that needs a fresh
+     context. A review reads and runs nothing: no test, lint, build or run
+     of the code; a check missing from Findings or contradicted by the
+     diff is a `BLOCKING:` finding.
+   - Findings and shipping gate: `reviewer` labels items `BLOCKING:` or
+     `NOTE:` and ends with `VERDICT: PASS` or `VERDICT: FIX` (do not
+     reclassify its items yourself). Fix every `BLOCKING:` item, rerun
+     covering tests and lint on the changed files, and re-run `reviewer`
+     until it ends with `VERDICT: PASS`; never file a `BLOCKING:` item
+     under `Not fixed:`. Never edit code for a `NOTE:` item: record each
+     unfixed as `- <today> Not fixed: <note>` in Findings. Append
+     `- <today> Review: <kind>: <result>` to Findings, naming the diff
+     line count (`inline (<n> lines): PASS ...`, `inline (mechanical:
+     <why>, <n> lines): PASS`, or `reviewer sub-agent (<n> lines):
+     VERDICT: PASS ...` with any `BLOCKING:` items fixed). No host commit,
+     push, pull request or tracker comment may run without `PASS` /
+     `VERDICT: PASS` on the exact diff being shipped.
+
+Decide what the task file lets you decide. A choice that can be undone
+and stays inside the `## Autonomy` section and the Notes is yours: take
+the smallest option, record it in Findings as `- <today> Decision:
+<what>, because <why>`, and go on; report it as made, never ask the user
+to confirm it. An outward action the Autonomy section
+lists needs no question. Do no extra work and offer none: a defect you
+find outside the task is one line, `- <today> Out of scope: <what>,
+<pointer>`, never a question or a proposal. What can be checked by
+looking (a link, a page, a run's status), check yourself rather than ask.
+A question goes to the user once (a worker's goes in its report); a later
+turn does not ask it again until it is answered.
 
 Escalate instead of improvising: on missing context, do bounded
 discovery then ask the user; if a test fails twice on the same step, or

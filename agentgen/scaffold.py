@@ -55,9 +55,11 @@ def write_opencode_config(path: Path, content: str, force: bool,
     what a user already has in it. The entries of `instructions` survive a
     regeneration in their order, with the notes hub added once when missing
     (CONCEPT.md section 86); a value that is not a list of strings is
-    replaced. Every top-level key the framework does not generate
-    (`compaction`, a model, MCP servers) is carried over as it is (section
-    88); `permissions` is regenerated. An unreadable file is replaced."""
+    replaced. Keys under `experimental` survive too, with `subagent_depth`
+    at least 2 so `worker` can spawn `reviewer` (section 101). Every
+    top-level key the framework does not generate (a model, MCP servers,
+    sharing) is carried over as it is (section 88); `permissions` is
+    regenerated. An unreadable file is replaced."""
     old = {}
     if path.is_file():
         try:
@@ -72,6 +74,14 @@ def write_opencode_config(path: Path, content: str, force: bool,
         data["instructions"] = kept + ([NOTES_INSTRUCTION]
                                        if NOTES_INSTRUCTION not in kept
                                        else [])
+    exp = old.get("experimental")
+    if isinstance(exp, dict):
+        merged_exp = dict(exp)
+        depth = exp.get("subagent_depth")
+        if not (isinstance(depth, int) and not isinstance(depth, bool)
+                and depth >= OPENCODE_SUBAGENT_DEPTH):
+            merged_exp["subagent_depth"] = OPENCODE_SUBAGENT_DEPTH
+        data["experimental"] = merged_exp
     for key, value in old.items():
         if key not in data:
             data[key] = value
@@ -148,16 +158,11 @@ def render_framework_json(root: Path, name: str, harness: str,
     overwrites that section with what it found, so by the first update the
     original one-liner is gone. Anything that re-renders this scaffold later
     (an update's reference, a harness switch) would otherwise have to invent
-    both, and would rename the project to its directory name.
-
-    `profile` is still recorded, always "small". Framework 5.22 removed the
-    large profile, and the field is what lets /framework-update recognize a scaffold
-    stamped `"large"` as predating that and stop instead of guessing."""
+    both, and would rename the project to its directory name."""
     files = sorted({str(p.relative_to(root)) for p in _framework_paths}
                    | {FRAMEWORK_JSON})
     return json.dumps({
         "framework_version": FRAMEWORK_VERSION,
-        "profile": "small",
         "harness": harness,
         "project": name,
         "description": desc,
@@ -182,13 +187,12 @@ def write_owned(path: Path, stub: str, created: list, skipped: list,
 
 def extract_generated(root: Path) -> str:
     """Recover an existing GENERATED:project-context section so re-init never
-    reverts Phase 1 output. Checks AGENTS.md first, then legacy locations."""
-    for rel in ("AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md"):
+    reverts /explore output."""
+    for rel in ("AGENTS.md", "CLAUDE.md"):
         path = root / rel
         if not path.exists():
             continue
         text = path.read_text(encoding="utf-8")
-        # Marker text changed over versions; match on the stable prefix.
         begin = text.find("<!-- BEGIN GENERATED:project-context")
         if begin == -1:
             continue
@@ -197,7 +201,7 @@ def extract_generated(root: Path) -> str:
         if begin == -1 or end == -1 or end <= begin:
             continue
         body = text[begin + len("-->"):end].strip("\n")
-        if body and "Populated in Phase 1" not in body:
+        if body:
             return body
     return None
 
@@ -359,30 +363,14 @@ def _prune_empty_dirs(root: Path, moved: list):
             path = path.parent
 
 def detect_scaffold(root: Path):
-    """Inspect an existing scaffold and return (size, harness, name), or None
-    if this directory has none. The fallback behind --detect, for scaffolds
-    built before framework.json existed.
-
-    size: 'large' when the KB manifest exists (a pre-5.22 scaffold, which this
-          generator can no longer render), else 'small' when AGENTS.md does.
-    harness: 'claude' when `.claude/` exists, else 'hermes' when
-             `.agents/skills/` exists (retired in 10.0, reported so the
-             caller can say how to switch), else 'copilot' when
-             `.github/prompts/` exists, else 'opencode' when
-             `.opencode/commands/` exists, else 'claude'.
-    name: parsed from the AGENTS.md '# Agent: <name>' title, else the dir name.
-    """
+    """Inspect an existing scaffold and return (harness, name), or None if
+    this directory has none. The fallback behind --detect when framework.json
+    is missing."""
     agents = root / "AGENTS.md"
-    if (root / ".ai" / "knowledgebase" / "manifest.yaml").exists():
-        size = "large"
-    elif agents.exists():
-        size = "small"
-    else:
+    if not agents.exists():
         return None
     if (root / ".claude").exists():
         harness = "claude"
-    elif (root / RETIRED_HARNESSES["hermes"]).exists():
-        harness = "hermes"
     elif (root / ".github" / "prompts").exists():
         harness = "copilot"
     elif (root / OPENCODE_DIR / "commands").exists():
@@ -390,138 +378,12 @@ def detect_scaffold(root: Path):
     else:
         harness = "claude"
     name = root.name
-    if agents.exists():
-        for line in agents.read_text(encoding="utf-8",
-                                     errors="replace").splitlines()[:3]:
-            if line.startswith("# Agent:"):
-                name = line.split(":", 1)[1].strip() or name
-                break
-    return size, harness, name
-
-# What a retired harness left outside the repository, which init never
-# touches: the user's to remove once no project uses that harness.
-RETIRED_CLEANUP = {
-    "hermes": ("\nOutside the repository, once no project uses hermes any "
-               "more: remove the llm-agent-hook\nentries from "
-               "~/.hermes/config.yaml and ~/.hermes/agent-hooks/"
-               "llm-agent-hook.py.\nThe dispatcher is a no-op in a "
-               "project without .agents/hooks/, so leaving it is harmless."),
-}
-
-def retired_harness_message(harness: str) -> str:
-    """What to tell a user whose scaffold is built for a harness this
-    generator no longer renders. A switch is the way off it: init retires the
-    recorded files into the harness backup and keeps notes, tasks and the
-    project context, as for any other switch."""
-    return (f"Framework 10.0 dropped the {harness} harness. Switch this "
-            "scaffold to a supported one:\n"
-            "  init-agent --harness claude     (or copilot, or opencode)\n"
-            f"The {harness} files it recorded move to "
-            f"{HARNESS_BACKUP_DIR}/{harness}/; notes,\ntasks and the project "
-            "context are kept." + RETIRED_CLEANUP.get(harness, ""))
-
-def bootstrap_update(root: Path) -> int:
-    """Deliver the /framework-update skill into a scaffold that predates it,
-    and nothing else.
-
-    The chicken-and-egg this solves: updating is a merge and belongs to the
-    agent (CONCEPT.md section 24), but a scaffold built before v5.14 has no
-    update skill to run, and re-running init is not an alternative. Init
-    overwrites whole files, so on an existing scaffold it destroys
-    project-specific rules appended to AGENTS.md and permissions added to
-    settings.json, and it cannot retire anything.
-
-    Writing only the skill file is safe because skill files are entirely
-    framework-owned: no GENERATED region, no user-edited part, nothing to
-    merge. Every other framework file is left exactly as it is, for /framework-update
-    to merge properly on its first run.
-
-    The stamp this writes deliberately records `framework_version: null` and
-    an empty file list. Claiming the current version would tell /framework-update the
-    project is already up to date, and would leave it with the current file
-    list, so nothing would ever be classified as retired. Null is the honest
-    value and is the case /framework-update's preflight already handles: profile,
-    harness, and name are recorded so it need not re-detect them, and the
-    version stays unknown so retirement falls to the orphan test.
-    """
-    detected = detect_scaffold(root)
-    if detected is None:
-        print("No agent scaffold found in this directory. Nothing to "
-              "bootstrap; run init-agent to create one.", file=sys.stderr)
-        return 1
-    size, harness, name = detected
-    if harness in RETIRED_HARNESSES:
-        print(retired_harness_message(harness), file=sys.stderr)
-        return 1
-
-    stamp = root / FRAMEWORK_JSON
-    if stamp.exists():
-        try:
-            recorded = json.loads(stamp.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            recorded = {}
-        if recorded.get("framework_version"):
-            print(f"This scaffold is already stamped "
-                  f"(framework {recorded['framework_version']}); it has "
-                  f"an update skill already.\nRun /framework-update in "
-                  f"the project instead.",
-                  file=sys.stderr)
-            return 1
-
-    if size == "large":
-        print("This is a large-profile scaffold, and framework 5.22 removed "
-              "the large profile.\nThere is no update path across that "
-              "boundary: scaffold fresh with init-agent\nand carry the "
-              "knowledge over with /import.", file=sys.stderr)
-        return 1
-
-    specs = content.command_specs(harness, "$ARGUMENTS", "$ARGUMENTS")
-    cmd = "framework-update"
-    update_spec = [s for s in specs if s[0] == cmd]
-    if not update_spec:
-        print(f"error: this generator emits no /{cmd} skill.", file=sys.stderr)
-        return 1
-
-    if harness == "claude":
-        rel = Path(".claude") / "skills" / cmd / "SKILL.md"
-        body = content.render_skills(update_spec)[f"{cmd}/SKILL.md"]
-    elif harness == "opencode":
-        rel = Path(OPENCODE_DIR) / "commands" / f"{cmd}.md"
-        body = content.render_opencode_commands(update_spec)[f"{cmd}.md"]
-    else:
-        rel = Path(".github") / "prompts" / f"{cmd}.prompt.md"
-        body = content.render_prompt_files(update_spec)[f"{cmd}.prompt.md"]
-
-    target = root / rel
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(body, encoding="utf-8")
-
-    stamp.parent.mkdir(parents=True, exist_ok=True)
-    stamp.write_text(json.dumps({
-        "framework_version": None,   # unknown: this scaffold predates the stamp
-        "profile": "small",
-        "harness": harness,
-        "project": name,
-        "description": None,   # unrecoverable: /explore overwrote the seed
-        "generated": None,
-        "framework_files": [],       # unknown: nothing to retire from
-        "bootstrapped": TODAY,
-    }, indent=2) + "\n", encoding="utf-8")
-
-    print(f"wrote {rel}")
-    print(f"wrote {FRAMEWORK_JSON} (version unknown: recorded harness "
-          f"{harness} so the update need not re-detect it)")
-    print("\nNothing else was touched. The agent does the merge; start it "
-          "with:")
-    if harness in ("claude", "opencode"):
-        print(f"  /{cmd}")
-    else:
-        # Prompt files are a VS Code feature. Copilot CLI does not read
-        # .github/prompts/ at all, so it needs the kickoff sentence instead.
-        print(f"  VS Code (Copilot Chat):  /{cmd}")
-        print("  Copilot CLI:             Update the framework: read "
-              f"{rel} first and follow it exactly.")
-    return 0
+    for line in agents.read_text(encoding="utf-8",
+                                 errors="replace").splitlines()[:3]:
+        if line.startswith("# Agent:"):
+            name = line.split(":", 1)[1].strip() or name
+            break
+    return harness, name
 
 
 def scaffold(root: Path, name: str, desc: str, harness: str,

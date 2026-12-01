@@ -105,21 +105,13 @@ update itself.
 
 Before touching anything it commits `.ai` and copies the host-repo framework
 files to `.ai/agent/.update-backup/`, so the whole update is revertable. It
-commits `.ai` itself and leaves host-repo changes for you to review.
-
-**Scaffolds older than the update skill** (built before framework 5.14) have
-none to run. Bootstrap it once with `init-agent --bootstrap-update` in the
-project: that writes the skill and a stamp, detects the harness itself, and
-touches nothing else. Then run `/framework-update` as above. Do **not** re-run
-plain `init-agent` to
-update an existing scaffold: it overwrites framework files whole, so it
-discards rules you appended to AGENTS.md and permissions you added to
-`.claude/settings.json`, and it cannot retire files the framework has
-dropped.
-
-A plain re-run of `init-agent` regenerates framework files if you confirm the
-overwrite prompt (or pass `-y`), but it cannot merge or retire, which is why
-`/framework-update` exists.
+commits `.ai` itself and leaves host-repo changes for you to review. Do
+**not** re-run plain `init-agent` to update an existing scaffold: a plain
+re-run regenerates framework files if you confirm the overwrite prompt (or
+pass `-y`), which discards rules you appended to AGENTS.md and permissions
+you added to `.claude/settings.json`, and cannot merge or retire dropped
+files. (The command is named `/framework-update` rather than `/update` so no
+harness reserves it.)
 
 **Switching harness** (say claude to copilot) is not an update either: the
 entry files are pure framework output with nothing to merge, so the CLI does
@@ -141,7 +133,9 @@ file list retires nothing and prints what to remove by hand.
    into `AGENTS.md`. Your answers are the part that measured positive, so
    letting it run unattended gets you most of the cost and little of the
    benefit.
-2. **Work**: ask for what you want. The agent reads what it needs, does it,
+2. **Work**: ask for what you want. The agent reads what it needs, does it
+   as the smallest complete change (reuse before new code, no extras nobody
+   asked for),
    runs the tests that cover what it changed and lint on those files, notes
    anything durable in `.ai/notes.md` and commits `.ai`. This is the default
    path for every task.
@@ -153,7 +147,13 @@ file list retires nothing and prints what to remove by hand.
    (`12345-fix-ci-crash`); declining leaves an ordinary issueless task.
    It writes `.ai/tasks/BUG-7/task.md` (goal, done-when criteria for that
    type, steps; for bugs and investigations the steps are hypotheses with a
-   check each). `/task BUG-7 ...` without `create` or `do` works too: a
+   check each). For a change, bug or test it also asks, in the same dialog,
+   what would otherwise stop the work later: what proves each criterion and
+   what happens when that cannot be produced, where it is proven, the scope,
+   and which pushes, pull requests and comments may happen without asking.
+   The answers go into the task's `## Autonomy` section; `/task do` decides
+   what that leaves open, asks you each question once, and offers no extra
+   work. `/task BUG-7 ...` without `create` or `do` works too: a
    script checks whether BUG-7 exists and picks create or do, and asks
    first if a similar id is already there. An investigation is planned and
    worked in one go, with no questions after the type. Anything else waits
@@ -372,7 +372,7 @@ obedience:
   generated `.opencode/opencode.json` lists `.ai/notes.md` under
   `instructions`, which loads it whole, with no cap and no flags; your own
   entries there survive a re-init and an update, as does any other key you
-  add to that file (`compaction`, a model). Copilot reads the hub itself.
+  add to that file (a model, MCP servers). Copilot reads the hub itself.
 - `ai_repo_clean.py` (turn end) blocks ending a turn while the `.ai` repo
   has uncommitted changes, so notes and task files are not silently dropped. Not
   absolute: every harness overrides a turn-end block after a few consecutive
@@ -434,23 +434,32 @@ whole job; the session you talk to is its lead and stands in for you.
   Claude Code and OpenCode (so it starts without a read turn), and
   `.ai/agent/task/work.md` on Copilot, which stays on every harness for a
   continued worker to re-read. It does every step the task names: the code,
-  the tests, and after them the branch, commit, push, pull request,
-  waiting for CI, dev runs, a tracker comment. Before code ships it asks
-  for a review. It reports with a `Worker round <n>` line in Findings:
-  `review`, `question`, `waiting`, `stuck` or `done`.
-- **The supervisor** answers those reports and does none of the work: it
-  reviews the diff before it ships (the `reviewer` sub-agent for a large
-  one), answers questions as you would from the task file, and asks you
-  only what it cannot decide for you: a changed goal or criterion, a
-  merge, production, deleting data. It trusts CI and the evidence in
-  Findings and runs no check itself: missing or doubtful evidence goes
-  back to the worker. A review finding goes back to the worker as a `Supervisor
-  round` line. The Outcome, `notes.md`, the done-when ticks and `finish`
-  stay with the supervisor.
+  the tests, the review gate (`worker <-> reviewer`, inline only when the
+  diff is under ~30 lines or mechanical), and after them the branch,
+  commit, push, pull request, waiting for CI, dev runs, a tracker comment.
+  `reviewer` labels its items `BLOCKING:` or `NOTE:` and ends with
+  `VERDICT: PASS` or `VERDICT: FIX`, so the worker does not triage findings
+  itself: it fixes every `BLOCKING:` item and re-runs `reviewer` until
+  `VERDICT: PASS`, logs `NOTE:` items unfixed as `Not fixed:` and the
+  verdict with its diff line count as `Review:` in Findings, and commits or
+  pushes only after `PASS` / `VERDICT: PASS`, without looping back to the
+  supervisor. It stops and reports with a `Worker round <n>` line in
+  Findings only at `question`, `waiting`, `stuck` or `done`.
+- **The supervisor** (`start: supervisor -> worker <-> reviewer`,
+  `question: supervisor <-> worker`, `end: supervisor <- worker`) answers
+  questions as you would from the task file, asks you only what it cannot
+  decide for you (a changed goal or criterion, an irreversible choice, a
+  merge, production, deleting data), and checks the finished record at
+  `done` without review ping-pong. It trusts CI, the check outputs and the
+  `Review:` verdict in Findings and runs no check or diff re-review
+  itself: only a missing or contradicted step record, final check output or
+  `Review:` line goes back to the worker as a `Supervisor round` line. The
+  Outcome, `notes.md`, the done-when ticks and `finish` stay with the
+  supervisor.
 
 Both aim at the smallest thing that meets the task's goal (CONCEPT.md
-section 66). Only what keeps a done-when criterion from being met goes
-back as a correction; any other review finding is one `Not sent back` line
+section 66). Only what keeps a done-when criterion from being met is fixed
+in review; any other review finding stays one `Not fixed:` line
 in Findings, yours to pick up. Between options the smaller one is taken
 and recommended, and a choice put to you comes with each option's cost.
 When you ask for more than the task's criteria once it runs, or reopen one
@@ -539,17 +548,6 @@ Claude Code's slash commands:
 - hooks: the two scripts in `.opencode/hooks/`, run by
   `.opencode/plugins/llm-agent.js` (needs `python3`)
 
-Long sessions: OpenCode compacts the conversation automatically, and its
-config has a `compaction` block for it (`auto`, `keep.tokens`, `buffer`, the
-share of the context window kept free before compaction starts; see
-https://opencode.ai/docs/config/). The framework leaves the harness default:
-no measurement shows it hurting, so any value written here would be a guess.
-Consider changing it in `.opencode/opencode.json` when a long `/task do`
-supervising session visibly loses what it should remember after a
-compaction (a larger `keep.tokens`) or compacts too late for the model's
-window (a larger `buffer`); the block survives a re-init and an update.
-Claude Code's own settings differ and are not touched.
-
 Two differences from Claude Code: OpenCode has no per-command `effort`, and a
 sub-agent cannot be given a model when it is spawned, so both sub-agents take
 theirs from the `model:` line of their agent files. The turn-end `.ai` check uses a hook
@@ -578,8 +576,9 @@ inheriting the session's model.
   line to type (`/framework-models worker=haiku reviewer=sonnet` fills the
   names in). The line is `init-agent --models --worker <name> --reviewer
   <name>`, plus `--updater <name>` if you want one; in a terminal, `init-agent --models` alone asks for the names.
-  From a coding-agent session type it with `!` in front, then restart the
-  session: it read the agent files when it started. Names are written as
+  From a coding-agent session type it with `!` in front. Restart Claude Code
+  or Copilot sessions after changing the files. OpenCode reloads agent files
+  when they change. Names are written as
   your harness or provider uses them, so a model served through a proxy
   (`gpt-6.1-sol`) works; `inherit` is not a model.
 - **Turn limits:** each sub-agent file carries a limit against tool-call
@@ -590,14 +589,16 @@ inheriting the session's model.
 - **OpenCode names** are written as `opencode models` prints them,
   `<provider>/<model>`, optionally with a variant: `claude-agent/sonnet#medium`.
   Without one the sub-agent runs on the model's default variant, not the
-  session's. OpenCode's background server does not notice an edited agent
-  file; the tool runs `opencode reload` after saving, and `opencode debug
-  agents` shows what each agent resolved to.
+  session's. OpenCode watches agent files for changes; the tool also runs
+  `opencode reload` after saving, and `opencode debug agents` shows what each
+  agent resolved to.
 - **The test:** on Claude Code and OpenCode the tool starts a fresh headless
   session (`claude -p`, `opencode run`) that spawns each role as a
   sub-agent and expects "hello" back. On OpenCode it also reads the
   sub-agent's session back and fails unless it ran on exactly the name in
-  the file. A name that fails is not saved. On Copilot the line is written
+  the file. Its headless test approves the chosen sub-agent when a permission
+  would ask, blocks other tools, and respects explicit denials. A name that
+  fails is not saved. On Copilot the line is written
   without a test for now; check it with a small `/task do`.
 - **The check:** `/task do` first runs `python3 .ai/agent/tools/tasks.py
   models`. If either role has no model it refuses, changes nothing and says
@@ -612,26 +613,6 @@ inheriting the session's model.
 - `/framework-update` keeps your `model:` lines.
 - On Claude Code, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` in your environment
   overrides the files; the framework cannot see it.
-
-## Hermes (dropped in 10.0)
-
-Framework 10.0 no longer renders the Hermes harness. A scaffold built for
-it keeps working as it is, but init and `/framework-update` will not
-regenerate it. Move it to a supported harness with
-`init-agent --harness claude` (or `copilot`, or `opencode`): the switch retires every
-`.agents/` file the version stamp recorded into
-`.ai/agent/.harness-backup/hermes/` and keeps notes, tasks and the project
-context. Init cannot reach outside the repository, so once no project uses
-Hermes, remove the `llm-agent-hook` entries from `~/.hermes/config.yaml`
-and `~/.hermes/agent-hooks/llm-agent-hook.py` yourself.
-
-The command name `/framework-update` dates from Hermes, which reserves
-`/update`. It stays, because renaming a command breaks every existing
-project, and a name that collides with a harness built-in is still renamed
-on every harness, not only the one that reserves it.
-
-`AGENTS.md` and everything under `.ai/` are identical for all harnesses;
-only the entry files differ.
 
 ## What init creates
 
