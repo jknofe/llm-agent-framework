@@ -10,6 +10,7 @@ frontmatter, the OpenCode reviewer's shell rules list the same commands as
 the hook, and the worker may not spawn agents.
 """
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -122,13 +123,17 @@ def main():
     check(ns["ALLOWED"] == const.REVIEWER_SHELL,
           "hook list equals const.REVIEWER_SHELL")
     oc = content.render_opencode_reviewer()
+    perm_lines = [ln.strip() for ln in oc.splitlines() if ln.strip().startswith("- { action:")]
+    check(perm_lines[0] == '- { action: "*", resource: "*", effect: deny }',
+          f"opencode reviewer starts with default deny: {perm_lines[:2]}")
     rules = [ln.strip() for ln in oc.splitlines() if "action: shell" in ln]
-    check(rules[0].endswith('resource: "*", effect: deny }') and
-          rules[1:] == [f'- {{ action: shell, resource: "{c} *", '
-                        'effect: allow }' for c in const.REVIEWER_SHELL],
-          f"opencode reviewer: deny all shell, then the list: {rules}")
-    check('action: edit, resource: "*", effect: deny' in oc,
-          "opencode reviewer still denies edit")
+    check(rules == [f'- {{ action: shell, resource: "{c} *", effect: allow }}'
+                    for c in const.REVIEWER_SHELL],
+          f"opencode reviewer: allow only const.REVIEWER_SHELL: {rules}")
+    allowed_actions = {re.search(r'action:\s*"?([^",}]+)', ln).group(1)
+                       for ln in perm_lines if "effect: allow" in ln}
+    check(allowed_actions == {"read", "glob", "grep", "external_directory", "shell"},
+          f"opencode reviewer allows only read/glob/grep/external_directory/shell: {allowed_actions}")
 
     # Claude: the hook sits in the reviewer's and worker's frontmatter, not in
     # settings. Reviewer guards Bash; worker guards Agent -> reviewer only.
@@ -176,8 +181,6 @@ def main():
                      '- { action: subagent, resource: "reviewer", '
                      'effect: allow }'],
           f"opencode worker subagent rules: {wk_sub}")
-    check('action: subagent, resource: "*", effect: deny' in oc,
-          "opencode reviewer denies subagent")
     check('action: subagent, resource: "*", effect: deny' in
           content.render_opencode_updater(),
           "opencode updater denies subagent")

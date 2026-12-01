@@ -79,12 +79,14 @@ session that works a task itself instead of handing it to a worker. Both roles w
      the diff is under ~30 lines, or when it is mechanical: a rename, a
      move, a reformat, or a regenerated file, with no logic changed.
      Otherwise spawn a fresh `reviewer` sub-agent, passing no model (its
-     agent file names one), with `.ai/tasks/<id>/task.md` and the claimed
-     files, and wait for its `VERDICT:` line: nothing is reviewed until it
-     arrives, and there is no fallback to another agent and no self-review
-     of a diff that needs a fresh context. A review reads and runs
-     nothing: no test, lint, build or run of the code; a check missing
-     from Findings or contradicted by the diff is a `BLOCKING:` finding.
+     agent file names one), with the one-line prompt
+     `Review task <id> (.ai/tasks/<id>/task.md); claimed files: <paths> (uncommitted diff)`
+     (or `base <ref>` once committed), and wait for its `VERDICT:` line:
+     nothing is reviewed until it arrives, and there is no fallback to
+     another agent and no self-review of a diff that needs a fresh
+     context. A review reads and runs nothing: no test, lint, build or run
+     of the code; a check missing from Findings or contradicted by the
+     diff is a `BLOCKING:` finding.
    - Findings and shipping gate: `reviewer` labels items `BLOCKING:` or
      `NOTE:` and ends with `VERDICT: PASS` or `VERDICT: FIX` (do not
      reclassify its items yourself). Fix every `BLOCKING:` item, rerun

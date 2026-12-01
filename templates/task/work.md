@@ -56,7 +56,9 @@ the user talks to the supervisor, not to you.
    committed) after covering tests and lint pass on that code. When the
    diff is ~30 lines or more and not mechanical, spawn a fresh `reviewer`
    sub-agent (pass no model; its agent file names one, and run it in the
-   foreground where your harness offers that) and wait for its `VERDICT:`
+   foreground where your harness offers that) with the prompt
+   `Review task <id> (.ai/tasks/<id>/task.md); claimed files: <paths> (uncommitted diff)`
+   (or `base <ref>` once committed) and wait for its `VERDICT:`
    line before committing or reporting. If your harness starts `reviewer`
    in the background and ends your turn before it finishes, end that turn
    with `Waiting for reviewer.` and no `Worker round` line, commit nothing

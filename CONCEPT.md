@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-11-30, v14.6.** The framework rests on four premises, stated in
+**State: 2026-12-01, v14.7.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -623,6 +623,13 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v14.7 (2026-12-01, a leaner reviewer: default-deny tools and two-turn
+batching, section 103. OpenCode's `reviewer` switches to a `*` deny allowlist
+so skills, Code Mode, web tools and MCP servers are omitted; `reviewer.md`
+trims repeated prose and batches reads into at most two parallel turns without
+opening `.ai/agent/task/` files. Live OpenCode run cut reviewer input tokens
+from 43.3k to 14.1k.)
 
 v14.6 (2026-11-30, pre-12.0 benchmarks, shims and migrations retired, section
 102. Removes `tests/harness-bench/` and `tests/harness-benchmark.md` (kept in
@@ -7389,3 +7396,35 @@ and benchmark fixtures that no active project uses.
   without update-body exemptions.
 - Duplicate 9.0 acceptance table and stale 8.x/9.0 observations in
   `tests/task-commands.md`.
+
+## 103. A leaner reviewer: default-deny tools and two-turn batching (2026-12-01, v14.7)
+
+**Observed.** In the live OpenCode 2.4.2 verification of 14.6 (`csv-summary`,
+`gemini-4-carbon` supervisor, `gemini-4-hydrogen` worker, `gemini-4-neon`
+reviewer, 80-line diff), `reviewer` spent 43,309 total input tokens (9,927
+input + 33,382 cache-read) and 2,472 reasoning tokens ($0.0797) across 7
+sequential tool calls: `.opencode/agents/reviewer.md` denied only `edit`,
+`subagent` and `*` `shell`, leaving `skill`, `execute`, web tools and MCP
+servers in its prompt, and `reviewer` read `task.md`, `steps.md`, `git diff`
+and source files one turn at a time.
+
+**Change.**
+
+- `render_opencode_reviewer()`: starts `permissions` with
+  `{ action: "*", resource: "*", effect: "deny" }`, then allows only `read`
+  (asking on `*.env` and `*.env.*`, allowing `*.env.example`, matching
+  OpenCode's `explore` agent), `glob`, `grep`, `external_directory` and
+  `const.REVIEWER_SHELL`.
+- `templates/agents/reviewer.md` and `steps.md` / `work.md`: callers pass
+  `Review task <id> (.ai/tasks/<id>/task.md); claimed files: <paths> (uncommitted diff)`;
+  `reviewer.md` trims repeated prose (about 435 words down to 366, with its
+  checklist inline in the template) and instructs `reviewer` to batch
+  `task.md` + `git diff` into Turn 1, never read `.ai/agent/task/` files, and
+  batch any follow-up file reads into Turn 2 before emitting `VERDICT:`.
+
+**Measured** (2026-12-01, OpenCode 2.4.2, same `csv-summary` task and model
+triplet `carbon` / `hydrogen` / `neon`, 98-line diff): `reviewer` finished in
+3 assistant turns, cutting total input tokens by 67% (43,309 down to 14,092:
+9,669 input + 4,423 cache-read), reasoning tokens by 42% (2,472 down to
+1,435), and cost from $0.0797 to $0.0581 (`VERDICT: PASS`, 1 worker report,
+4/4 criteria ticked).
