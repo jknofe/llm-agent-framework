@@ -172,10 +172,11 @@ def main():
                 out = json.dumps({"info": {"model": ran}})
             check(kw.get("stdin") == subprocess.DEVNULL,
                   f"opencode: stdin closed for {cmd[1:3]}")
+            check("--standalone" in cmd,
+                  f"opencode: {cmd[1:3]} runs standalone")
             check(kw.get("env", {}).get("PWD") == str(root.resolve()),
                   f"opencode: environment matches target cwd for {cmd[1:3]}")
             if cmd[1] == "run":
-                check("--standalone" in cmd, "opencode: run is standalone")
                 check("--auto" in cmd, "opencode: headless run can approve asks")
                 config = json.loads(kw.get("env", {}).get(
                     "OPENCODE_CONFIG_CONTENT", "{}"))
