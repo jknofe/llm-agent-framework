@@ -14,7 +14,7 @@ generated file (those live in target projects).
   `render` slot filling, `content` the render_* entry points, `scaffold` what
   gets written where)
 - `templates/` every artifact the scaffold emits, as files
-- `CONCEPT.md` design spec, source of truth (currently v14.1). Part I is the
+- `CONCEPT.md` design spec, source of truth (currently v14.7). Part I is the
   framework as it stands and is normative: when a template and Part I
   disagree, the template is the bug. Part II is the measurement record. Part
   III is the numbered revision history, kept for its evidence; the sections it
@@ -68,10 +68,8 @@ Where things live:
   updating is a merge and belongs to the agent (CONCEPT.md section 24).
 
 One axis cuts through most functions: **harness** (`const.HARNESSES`:
-`claude`, `copilot`, `opencode`). When you add behavior, handle both or state why one is
-skipped. Hermes was dropped in 10.0 (CONCEPT.md section 43); only the
-switch off it remains (`RETIRED_HARNESSES`). The profile axis is gone (5.22
-removed the large profile).
+`claude`, `copilot`, `opencode`). When you add behavior, handle all three or
+state why one is skipped.
 
 **Language register (CONCEPT.md section 8):** normative docs (AGENTS.md,
 skill bodies) in plain imperative English; notes content telegraphic.
@@ -110,9 +108,8 @@ Full procedure: **[TESTING.md](TESTING.md)**. The short version:
   test-target term leakage.
 - Layer 2 (behavior changes): run the affected cases of
   `tests/task-commands.md` on a live repo, and rerun a failed case after the
-  fix before committing. The benchmark tree is gone (CONCEPT.md Part II says
-  where it is in git history); the harness benchmark in
-  `tests/harness-benchmark.md` is the one comparison kept runnable.
+  fix before committing. Retired benchmark trees live in git history
+  (CONCEPT.md Part II names the commits).
 
 Non-negotiables: never scaffold into this repo root; judge an agent run from
 the files, the `.ai` log and the transcript, never from the agent's summary;

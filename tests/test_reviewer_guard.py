@@ -10,6 +10,7 @@ frontmatter, the OpenCode reviewer's shell rules list the same commands as
 the hook, and the worker may not spawn agents.
 """
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -122,27 +123,70 @@ def main():
     check(ns["ALLOWED"] == const.REVIEWER_SHELL,
           "hook list equals const.REVIEWER_SHELL")
     oc = content.render_opencode_reviewer()
+    perm_lines = [ln.strip() for ln in oc.splitlines() if ln.strip().startswith("- { action:")]
+    check(perm_lines[0] == '- { action: "*", resource: "*", effect: deny }',
+          f"opencode reviewer starts with default deny: {perm_lines[:2]}")
     rules = [ln.strip() for ln in oc.splitlines() if "action: shell" in ln]
-    check(rules[0].endswith('resource: "*", effect: deny }') and
-          rules[1:] == [f'- {{ action: shell, resource: "{c} *", '
-                        'effect: allow }' for c in const.REVIEWER_SHELL],
-          f"opencode reviewer: deny all shell, then the list: {rules}")
-    check('action: edit, resource: "*", effect: deny' in oc,
-          "opencode reviewer still denies edit")
+    check(rules == [f'- {{ action: shell, resource: "{c} *", effect: allow }}'
+                    for c in const.REVIEWER_SHELL],
+          f"opencode reviewer: allow only const.REVIEWER_SHELL: {rules}")
+    allowed_actions = {re.search(r'action:\s*"?([^",}]+)', ln).group(1)
+                       for ln in perm_lines if "effect: allow" in ln}
+    check(allowed_actions == {"read", "glob", "grep", "external_directory", "shell"},
+          f"opencode reviewer allows only read/glob/grep/external_directory/shell: {allowed_actions}")
 
-    # Claude: the hook sits in the reviewer's frontmatter, not in settings.
+    # Claude: the hook sits in the reviewer's and worker's frontmatter, not in
+    # settings. Reviewer guards Bash; worker guards Agent -> reviewer only.
     rv = content.render_reviewer_agent()
+    check("BLOCKING:" in rv and "NOTE:" in rv and
+          "VERDICT: PASS" in rv and "VERDICT: FIX" in rv,
+          "reviewer classifies findings and emits an explicit verdict")
     head = rv.split("\n---")[0]
     check("PreToolUse" in head and 'matcher: "Bash"' in head and
           '.claude/hooks/reviewer_guard.py' in head,
-          "claude reviewer declares the hook")
+          "claude reviewer declares the Bash hook")
     check("reviewer_guard" not in content.render_settings_json(),
           "the hook is not a project-wide hook")
+    wk_head = content.render_worker_agent().split("\n---")[0]
+    check("disallowedTools" not in wk_head and "PreToolUse" in wk_head and
+          'matcher: "Agent"' in wk_head and
+          '.claude/hooks/reviewer_guard.py' in wk_head,
+          "claude worker guards Agent through reviewer_guard.py")
     check("disallowedTools: Agent" in
-          content.render_worker_agent().split("\n---")[0],
-          "claude worker may not spawn agents")
-    check("disallowedTools" not in content.render_opencode_worker() and
-          "hooks" not in content.render_copilot_agent("reviewer"),
+          content.render_updater_agent("claude").split("\n---")[0],
+          "claude updater may not spawn agents")
+
+    # Agent calls through reviewer_guard.py: only reviewer with no model passes.
+    ok_agent = run(json.dumps({"tool_name": "Agent",
+                               "tool_input": {"subagent_type": "reviewer",
+                                              "prompt": "Review task x"}}))
+    check(ok_agent.returncode == 0,
+          f"worker spawning reviewer passes: {ok_agent.stderr!r}")
+    for bad in ({"subagent_type": "worker"},
+                {"subagent_type": "Explore"},
+                {"subagent_type": "general-purpose"},
+                {},
+                {"subagent_type": "reviewer", "model": "haiku"}):
+        r = run(json.dumps({"tool_name": "Agent", "tool_input": bad}))
+        check(r.returncode == 2 and
+              json.loads(r.stdout.splitlines()[0])["permissionDecision"]
+              == "deny",
+              f"worker Agent call should block: {bad!r}: {r.returncode}")
+
+    # OpenCode: worker allows only reviewer; reviewer and updater deny subagent.
+    oc_wk = content.render_opencode_worker()
+    wk_sub = [ln.strip() for ln in oc_wk.splitlines()
+              if "action: subagent" in ln]
+    check(wk_sub == ['- { action: subagent, resource: "*", effect: deny }',
+                     '- { action: subagent, resource: "reviewer", '
+                     'effect: allow }'],
+          f"opencode worker subagent rules: {wk_sub}")
+    check('action: subagent, resource: "*", effect: deny' in
+          content.render_opencode_updater(),
+          "opencode updater denies subagent")
+    check("hooks:" not in oc_wk and
+          "hooks" not in content.render_copilot_agent("reviewer") and
+          "hooks" not in content.render_copilot_agent("worker"),
           "claude-only frontmatter does not leak to opencode or copilot")
 
     if FAILS:

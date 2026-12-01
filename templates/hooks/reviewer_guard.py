@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
-"""Pre-tool hook of the `reviewer` sub-agent (Claude Code): it reads, it does
-not run.
+"""Pre-tool hook of the `reviewer` and `worker` sub-agents (Claude Code).
 
-The reviewer's body says to use the shell only to read. This hook makes it
-so: it is declared in the reviewer's own frontmatter (`hooks`, `PreToolUse`,
-matcher `Bash`), so it runs only while the reviewer does. A shell command
-outside the read-only list is blocked, exit 2 with the reason on stderr, and
-the reason tells the reviewer to report what it could not check.
+Declared in `.claude/agents/reviewer.md` on `Bash`, where it enforces the
+read-only shell list, and in `.claude/agents/worker.md` on `Agent`, where it
+allows spawning `reviewer` (with no model override) for the review gate and
+blocks handing work to any other sub-agent (CONCEPT.md sections 79 and 101).
 
-Allowed: `git diff|show|log|status` (optionally `git -C <dir> ...`),
-`grep`, `rg`, `cat`, `ls`, `head`, `tail`, `wc`,
+Allowed for `reviewer` `Bash`: `git diff|show|log|status` (optionally
+`git -C <dir> ...`), `grep`, `rg`, `cat`, `ls`, `head`, `tail`, `wc`,
 `gh pr view|diff|checks`, `gh run view`, behind
 a leading `rtk` or `rtk proxy` as git_guard.py accepts them. A compound
 command (`&&`, `||`, `;`, `|`) passes only when every part is allowed.
 Blocked whatever the command: a redirect to a file, a command or process
 substitution, `--output` and `--pre`, which make `git` and `rg` write or run.
 
-Fails open like git_guard.py: input that is not a JSON tool call with a
-string `command`, or a line the shell lexer cannot parse, passes.
+Fails open like git_guard.py: input that is not a JSON tool call with the
+expected fields, or a line the shell lexer cannot parse, passes.
 """
 import json
 import shlex
@@ -121,12 +119,7 @@ def check(command):
     return None
 
 
-def block(reason):
-    msg = (f"Blocked: {reason} is outside the reviewer's read-only shell "
-           "(git diff|show|log|status, grep, rg, cat, ls, head, tail, wc, gh pr "
-           "view|diff|checks, gh run view). A review reads and runs "
-           "nothing: report what you could not check instead of running "
-           "it.")
+def deny(msg):
     print(json.dumps({
         "permissionDecision": "deny",
         "permissionDecisionReason": msg,
@@ -140,6 +133,14 @@ def block(reason):
     sys.exit(2)
 
 
+def block(reason):
+    deny(f"Blocked: {reason} is outside the reviewer's read-only shell "
+         "(git diff|show|log|status, grep, rg, cat, ls, head, tail, wc, gh pr "
+         "view|diff|checks, gh run view). A review reads and runs "
+         "nothing: report what you could not check instead of running "
+         "it.")
+
+
 try:
     data = json.load(sys.stdin)
 except Exception:
@@ -148,6 +149,17 @@ if not isinstance(data, dict):
     sys.exit(0)
 
 tool_input = data.get("tool_input") or data.get("toolArgs") or {}
+if data.get("tool_name") == "Agent":
+    if not isinstance(tool_input, dict):
+        sys.exit(0)
+    sub = tool_input.get("subagent_type")
+    if sub != "reviewer":
+        deny(f"Blocked: the worker may spawn only `reviewer` (got {sub!r}), "
+             "for the review gate; never hand steps to another agent.")
+    if tool_input.get("model"):
+        deny("Blocked: pass no model when spawning `reviewer`; its agent "
+             "file names its model.")
+    sys.exit(0)
 command = tool_input.get("command") if isinstance(tool_input, dict) else None
 if not isinstance(command, str):
     sys.exit(0)

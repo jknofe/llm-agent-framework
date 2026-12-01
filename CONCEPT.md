@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-11-15, v14.1.** The framework rests on four premises, stated in
+**State: 2026-12-01, v14.7.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -134,7 +134,13 @@ again. With no issue, the user is asked once whether to file one and may
 decline; an issueless task is normal. The type
 comes from the user: when they did not name it, the first question asks for
 it; the agent never infers it. For a `change`, `bug` or `test` it runs a
-bounded Q&A and stops: the point is the plan a human reads before the work
+bounded Q&A and stops, and in the same dialog settles what would otherwise
+stop the work later: what proves each criterion and what happens when that
+cannot be produced here, where it is proven, the scope, and the outward
+actions (push, pull request, comment, CI rerun) the work may take without
+asking; it runs each command a criterion names once while planning. The
+answers go into the task's `## Autonomy` section (section 98). The point is
+the plan a human reads before the work
 starts, and `/task do` then works it, in the same session or a later one:
 the session supervises and the worker starts fresh (section 67). An
 `investigation` asks
@@ -183,37 +189,55 @@ only `.ai/notes.md`, the task file and its contract (the body of its agent
 file on Claude Code and OpenCode, `.ai/agent/task/work.md` on Copilot, section
 85), which points it to the working steps in `.ai/agent/task/steps.md`
 (section 77). It works
-every step the task names: the code, the tests, then the branch, commit,
-push, pull request, the wait for CI, a dev run, a tracker comment. Before
-code ships it reports `review`; it also stops at `question`, `waiting`,
-`stuck` and `done`, each a `Worker round <n>` line in Findings. The session that ran
-`/task do` is the supervisor and stands in for the user: it reviews the
-uncommitted diff before it ships (the review gate), answers a question as
-the user would from the task file, and asks the user only what it cannot
-decide for them (a changed Goal or criterion, a merge, production,
-deleting data). It judges each report from the files and trusts recorded
-evidence, a CI result or a command with its output, and runs no check
-itself: missing or doubtful evidence goes back to the worker (section 63).
-A worker's `done` is a
-claim, not a gate result. Corrections and answers go into Findings as
-`Supervisor round <n>` lines, an accepted review as a `Supervisor check`
-line. A correction is only what keeps a criterion from being met; any
-other finding stays a `Not sent back` line. Between options it takes, and
-recommends to the user, the smallest that meets the Goal. A wait on CI
-or a person (`waiting`) ends its turn instead of watching. A user ask
-beyond the written criteria is offered as a follow-up task first, and
-logged as a `User round` line when folded in (section 66); then the supervisor continues the same worker where the harness can
-resume a sub-agent, or spawns a fresh one that reads the file. The
-supervisor never edits host code, commits or pushes, not even to fix a
-review finding; it takes over only when the user says so, and works the
-steps itself only for `inline`, where no sub-agent can be spawned, or for
-a small task: at most one open step changes a host file, or none does
-(section 55). The
-Outcome, the notes, the Done-when ticks and `finish` are its own. The
-worker never ticks a done-when box, never writes Outcome, notes or the
-review line, and never commits on or merges into the default branch. The roles are held by the harness where it can: section 79. Each sub-agent file
-carries a turn limit against tool-call loops: worker 200, reviewer 50,
-updater 100 (section 78).
+every step the task names: the code, the tests, the review gate
+(`worker <-> reviewer`, inline only when the diff is under ~30 lines or
+mechanical), and then the branch, commit, push, pull request, the wait for
+CI, a dev run, a tracker comment (section 101). `reviewer` classifies its
+own items (`BLOCKING:` and `NOTE:`) and ends with `VERDICT: PASS` or
+`VERDICT: FIX`, so the worker never triages findings itself: it fixes
+every `BLOCKING:` item and re-runs `reviewer` until `VERDICT: PASS` (never
+moving one to `Not fixed:`), leaves `NOTE:` items unfixed as `Not fixed:`
+lines in Findings, writes the `Review:` line with the diff line count, and
+runs no commit, push, pull request or tracker comment without `PASS` /
+`VERDICT: PASS` on the exact diff. It goes on without looping back to the
+supervisor, stopping only at `question`, `waiting`, `stuck` and `done`,
+each a `Worker round <n>` line in Findings (`start: supervisor -> worker
+<-> reviewer`, `question: supervisor <-> worker`, `end: supervisor <-
+worker`; if a surface withholds nested sub-agents from the worker, it
+reports `question: reviewer unavailable in worker` and the supervisor
+spawns `reviewer` at top level without asking the user). The
+session that ran `/task do` is the supervisor and stands in for the user:
+it answers a question as the user would from the task file, decides a
+reversible choice the Autonomy section and Notes leave open (a `Decision:`
+line, reported as made), and asks the user only a changed Goal or
+criterion, an irreversible choice, or an action the Autonomy section does
+not list (a merge into the default branch, production, deleting data and a
+force-push never are). It asks each question once (a `Pending:` line) and
+offers no extra work (section 98). It judges each report from the files
+and trusts recorded evidence, a CI result, a command with its output, and
+the worker's recorded `Review:` verdict, running no check or diff
+re-review itself: only a missing or contradicted step record, check output
+or `Review:` line on the final code, or a `Not fixed:` item that breaks a
+criterion, goes back to the worker as a `Supervisor round <n>` correction
+(sections 63 and 101). A worker's `done`
+is checked against the files, without review ping-pong. Answers and
+corrections go into Findings as `Supervisor round <n>` lines. Between
+options it takes, and recommends to the user, the smallest that meets the
+Goal. A wait on CI or a person (`waiting`) ends its turn instead of
+watching. A user ask beyond the written criteria is offered as a follow-up
+task first, and logged as a `User round` line when folded in (section 66);
+then the supervisor continues the same worker where the harness can resume
+a sub-agent, or spawns a fresh one that reads the file. The supervisor
+never edits host code, commits or pushes; it takes over only when the user
+says so, and works the steps itself only for `inline`, where no sub-agent
+can be spawned, or for a small task: at most one open step changes a host
+file, or none does (section 55). The Outcome, the notes, the Done-when
+ticks and `finish` are its own. The worker never ticks a done-when box,
+never writes Outcome or notes, spawns only `reviewer` (never handing steps
+to another agent), and never commits on or merges into the default branch.
+The roles are held by the harness where it can: sections 79 and 101. Each
+sub-agent file carries a turn limit against tool-call loops: worker 200,
+reviewer 50, updater 100 (section 78).
 
 `/task list` prints every live task with type, status and progress as
 one table; archived tasks are counted, not listed, because archiving is how
@@ -265,8 +289,12 @@ Rules that came from failures, not from theory:
   a clean checkout and the test has been read. Later sessions act on notes;
   a wrong note is carried as faithfully as a right one.
 - Neither command ever starts on its own. The default path is direct: read,
-  do the task, run the covering tests if code changed, note what is durable,
-  commit `.ai`.
+  do the task as the smallest complete change (reuse what the code, the
+  standard library or an installed dependency has; no option, abstraction
+  or dependency nobody asked for; every caller the change breaks fixed and
+  the tests rule 2 asks for written),
+  run the covering tests if code changed, note what is durable, commit
+  `.ai` (section 97).
 
 `status:` in the task frontmatter (`planned|in-progress|blocked|done`) is the
 index across parallel task directories. `.ai/.current` is the resume
@@ -318,9 +346,7 @@ renamed on **every** harness, which is why the update command is
 Hermes support, section 43).
 
 Switching harness is tooling, not an update: `init-agent --harness <name>`
-writes the new set and retires the recorded old one into a backup. It is
-also the only path a scaffold built for Hermes still has: init and the
-update refuse to render Hermes and print the switch instead.
+writes the new set and retires the recorded old one into a backup.
 
 Updating a scaffold is a merge, so the agent does it, not the CLI.
 `/framework-update` reads the version stamp, renders a pristine reference,
@@ -344,10 +370,11 @@ default, a Herdr tab only when asked.
 
 ## Property 4: bounded own footprint
 
-- `AGENTS.md` before the generated section: 572 words on claude, 570 on
-  opencode, 688 on copilot, where the balance is that harness's own CLI note.
-  `check_templates` fails above 700 (650 until 12.10, raised for the test
-  rule of section 72, which saves more tokens than it costs). The number is
+- `AGENTS.md` before the generated section: 612 words on claude, 610 on
+  opencode, 728 on copilot, where the balance is that harness's own CLI note.
+  `check_templates` fails above 730 (650 until 12.10, raised for the test
+  rule of section 72, which saves more tokens than it costs; 700 until 14.2,
+  raised for the smallest-change rule of section 97). The number is
   a tripwire against
   drift back toward a digest, not a target: a rule stated clearly beats
   one squeezed to fit.
@@ -365,10 +392,10 @@ default, a Herdr tab only when asked.
 - Everything else, skill bodies included, is read on demand. `/task` loads
   only its dispatcher (about 3.4 KB); Create and Do are read when the resolver's
   verdict sends the agent there (section 42), and Do sends a session to
-  `supervise.md` (about 1,200 words) only when it hands the task to a worker
-  (section 92). The worker reads `steps.md` (about 820 words) and has `work.md` as the
-  body of its agent file on Claude Code and OpenCode, about 940 words that
-  only a spawned worker loads, not `do.md` (sections 77 and 85).
+  `supervise.md` (about 1,400 words) only when it hands the task to a worker
+  (section 92). The worker reads `steps.md` (about 1,280 words) and has `work.md` as the
+  body of its agent file on Claude Code and OpenCode, about 1,290 words that
+  only a spawned worker loads, not `do.md` (sections 77, 85 and 101).
 
 ### Why the notes hub may be always-loaded on Claude Code (section 83)
 
@@ -552,7 +579,7 @@ to that commit.
 | `constraint-sonnet5-medium-2026-09-14` | Does a stated non-derivable rule survive three sessions? 21 sessions, hidden constraint test | 18 of 18 gates passed. Constraint held F 6/6, B 5/6: no support under the pre-stated rule. The round cannot decide, because task N's output became task N+1's local precedent. `/explore` with a human answering landed the rule verbatim 3 of 3. |
 | `egm-live-opus5.5-2026-11-01` | `/task do` with a supervised cheaper worker (section 50), two tasks, n=1 each | Both done. Herdr worker (sonnet) ran in its own tab; a trust dialog forced the sub-agent fallback (haiku) once. Supervisor caught one wrong citation. No cost claim: no inline twin. |
 | `parallel-satty-opus5.5-2026-11-01` | Two `/task` sessions side by side in one tree, create then do (section 51) | Both pairs ran at once. Commits path-scoped, a `CLAIMED` refusal stopped a real collision, first live second round. One done, one blocked. |
-| `harness-sh-2026-11-08` (`tests/harness-benchmark.md`) | Claude Code vs OpenCode, Sonnet supervisor, Haiku worker, Sonnet reviewer, 3 runs each on satty, framework default effort | 18/18 tasks and decisions on both. OpenCode about $1.30 per run against $2.22 and 475 to 495 s against 564 to 905 s, no overlap. Found the small-task rule being read as "docs are small"; Do now counts editing steps (section 56). |
+| `harness-sh-2026-11-08` (retired at `6bd2e92`, `tests/harness-benchmark.md`) | Claude Code vs OpenCode, Sonnet supervisor, Haiku worker, Sonnet reviewer, 3 runs each on satty, framework default effort | 18/18 tasks and decisions on both. OpenCode about $1.30 per run against $2.22 and 475 to 495 s against 564 to 905 s, no overlap. Found the small-task rule being read as "docs are small"; Do now counts editing steps (section 56). |
 | `harness-sh-equal-effort-2026-11-08` | The same with every role at `medium`, verified per role | 18/18 tasks, 17/18 decisions on both. OpenCode $1.23 against $2.18, no overlap; time by median only (563 against 586 s, ranges overlap). The difference is input: Claude Code re-reads twice the context. OpenCode's tool calls ran natively behind its Claude Agent provider, so this is Claude Code's CLI against the Claude engine inside OpenCode. Next: the top-tier profile. |
 | `versions-opencode-2026-11-15` (section 95; tags `alpha`, `bravo`, `charlie`) | The framework against its own earlier versions on the harness benchmark, OpenCode, equal-effort profile: 11.6 (5 runs), 12.14, 12.26 and 12.30 (2 runs each) | Cache-read tokens per run: 11.6 median 2.76M; 12.14 3.06M and 3.20M; 12.26 3.45M and 3.62M; 12.30 2.60M and 2.57M with 6 of 6 on both runs. The review's first batches cost about 12% more than 12.14; fewer model calls and less loaded text (sections 90 to 93) took 12.30 about 17% below it. Cache-write and output tokens did not move. A cold worker on top of 12.30 showed no saving (section 94). |
 | `opencode-2.3-and-claude-2026-11-15` (section 96) | Framework 14.1 on OpenCode 2.3.0 (background sub-agents) and on Claude Code 2.1.325, one run each, same profile | 6 of 6 on both, no nudge. OpenCode: 2.64M cache-read tokens, 322 s (12.30 on 2.2.5: 2.60M, 2.57M). Claude Code: 5.38M, 487 s, the first live run of the 12.27 to 12.30 forms there. Before the fix, the driver left the worker task unfinished on 2.3.0 (5 of 6). |
@@ -596,6 +623,42 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v14.7 (2026-12-01, a leaner reviewer: default-deny tools and two-turn
+batching, section 103. OpenCode's `reviewer` switches to a `*` deny allowlist
+so skills, Code Mode, web tools and MCP servers are omitted; `reviewer.md`
+trims repeated prose and batches reads into at most two parallel turns without
+opening `.ai/agent/task/` files. Live OpenCode run cut reviewer input tokens
+from 43.3k to 14.1k.)
+
+v14.6 (2026-11-30, pre-12.0 benchmarks, shims and migrations retired, section
+102. Removes `tests/harness-bench/` and `tests/harness-benchmark.md` (kept in
+git history at `6bd2e92`), `--bootstrap-update` and `test_bootstrap_update.py`,
+`--size`, the Hermes switch shim and test, `"profile"` from `framework.json`,
+and pre-12.0 migration blocks from `/framework-update`.)
+
+v14.5 (2026-11-30, the worker runs its own review gate, section 101.
+`start: supervisor -> worker <-> reviewer`, `question: supervisor <-> worker`,
+`end: supervisor <- worker`. The worker calls `reviewer` itself, fixes
+criterion/test/scope gaps, records `Not fixed:` and `Review:` in Findings,
+ships without stopping at `review`, and informs the supervisor at `done`.)
+
+v14.4 (2026-11-30, OpenCode model checks under ask permissions, section 100.
+The headless check approves prompts only for the selected sub-agent, blocks
+other tools and preserves explicit policy denials.)
+
+v14.3 (2026-11-26, the work runs on what create settled, section 98.
+`/task create` asks, in its one dialog, what would otherwise stop the work
+(evidence and fallback per criterion, where it is proven, scope, outward
+actions) and runs each criterion's command once; the answers go into
+`## Autonomy`. `/task do` decides reversible choices inside it, asks each
+question once, and offers no extra work.)
+
+v14.2 (2026-11-25, the smallest complete change on the direct path, section
+97. AGENTS.md's Right-sizing paragraph takes the one-line essence of the
+ponytail skill, with its tests clause; the AGENTS.md tripwire moves from 700
+to 730 words. Live A/B against 14.1 on Haiku 5.5: no loss, no measurable
+size gain. The i-have-adhd skill was evaluated and left out.)
 
 v14.1 (2026-11-15, a sub-agent that runs in the background, section 96.
 OpenCode 2.3.0 returns from a spawn before the sub-agent has finished. The
@@ -6869,6 +6932,19 @@ truncated; what rested on them was verified live.
 - Multi-agent pipeline postmortem:
   https://dev.to/dibi8/multi-agent-pipeline-postmortem-5-ways-subagent-orchestration-goes-wrong-2026-i0e
 
+Coding-agent skills evaluated later (2026-11-25, section 97). Read them again
+with the rest; a new version or benchmark of either reopens section 97.
+
+- ponytail, "the laziest senior dev in the room" (adopted as one AGENTS.md
+  line): https://github.com/DietrichGebert/ponytail, its SKILL.md
+  https://github.com/DietrichGebert/ponytail/blob/main/skills/ponytail/SKILL.md
+- The critique that a plain YAGNI line nearly matches ponytail's benchmark:
+  https://dev.to/yashddesai/ponytail-the-ai-coding-skill-taking-github-by-storm-and-the-one-question-nobodys-answered-yet-46mc
+- i-have-adhd, ADHD-friendly output (evaluated, left out):
+  https://github.com/ayghri/i-have-adhd, its SKILL.md
+  https://github.com/ayghri/i-have-adhd/blob/main/skills/i-have-adhd/SKILL.md;
+  the decision-budget variant https://github.com/alexh/i-really-have-adhd
+
 **Repeating the review.**
 
 1. Scaffold the current version per harness into a temp directory and
@@ -6950,3 +7026,405 @@ harness benchmark):
 
 **Not covered.** The updater as a background sub-agent. A user typing into
 the session while the worker runs. Copilot.
+
+## 97. The smallest complete change, and two skills evaluated (2026-11-25, v14.2)
+
+**Source.** The owner asked how two popular coding-agent skills would affect
+the framework's speed, quality and token cost: ponytail
+(DietrichGebert/ponytail, 592 words) and i-have-adhd (ayghri/i-have-adhd,
+1,242 words). Both SKILL.md files were read as published on 2026-11-25 and
+compared with the 14.1 templates. Their sources are listed with section 95's,
+so a later review reads them again.
+
+**ponytail.** A ladder before any new code: not needed at all, already in
+the codebase, standard library or platform, an installed dependency, one
+line, then the minimum that works; never cut trust-boundary validation,
+data-loss handling, security or accessibility; finish every caller the
+change breaks. Its README reports, on Haiku 4.5 with twelve tickets and four
+runs each, 54% fewer lines, 22% fewer tokens, 20% lower cost and 27% less
+time than no skill. A published critique found that one plain line ("Follow
+YAGNI principles, and prefer one-liner solutions") nearly matched that
+benchmark: most of the effect is the instruction, not the 592 words.
+
+- Already in the framework, on the `/task` path only: the smallest way that
+  meets the steps (`work.md`, section 66), the smallest option
+  (`supervise.md`), the sibling to copy (`create.md`, section 73). The
+  direct path, which carries most tasks, had no such rule.
+- Not taken: its closing lines on what was skipped (the run already ends
+  with Blocked on me, Changed, Found), `shortcut:` comments in the code
+  (durable knowledge goes to `.ai/notes.md`), an assert-based self-check in
+  place of a test that stays in the suite (section 72), and the "ultra"
+  level that questions the request (an answered question stays settled).
+- Seen in this framework's own benchmark (section 75): GPT-6 Luna added a
+  `TypeError` for non-string input nobody asked for, the kind of extra the
+  ladder removes.
+
+**Change.** AGENTS.md's Right-sizing paragraph, after "check it per rule
+2": "Make the smallest complete change: reuse what the code, the standard
+library or an installed dependency already has; add no option, abstraction
+or dependency nobody asked for; finish every caller the change breaks and
+the tests rule 2 asks for." It costs 40 words in every session's cached
+prefix. That puts Copilot's AGENTS.md at 728 words, so the tripwire moves
+from 700 to 730 (Property 4): the number guards against a digest, and a
+rule stated whole beats one cut to fit. Part I's default path names the
+rule. The tests clause was added after the first live run (below).
+
+**i-have-adhd.** Shapes every answer for a reader with ADHD: the next
+action first, numbered steps, state restated each turn, no tangents, lists
+of at most five, concrete time estimates, no preamble, recap or closing
+pleasantry. Left out of the framework:
+
+- It shapes how answers read to one user; generated projects serve every
+  user and stay neutral. Code, tests, task files and worker reports are
+  unaffected, so it changes neither the agent's speed nor the result.
+- Cost: about 1,700 tokens in context per session it is active (cached),
+  against shorter answers; output is about 1% of a session's tokens, so the
+  net is near zero.
+- Conflicts: its "no recap" rule meets the required Changed heading, and its
+  own rule ranks the system prompt above it, so which wins is unstable; its
+  per-turn state restatement repeats what the task file holds; its time
+  estimates are guesses an agent cannot ground; a variant that applies to
+  every message would reach worker reports and their fixed `Worker round`
+  line.
+- Worth knowing, not adopted: the first-and-last-line check (read only
+  those two, and the reader knows what happened and what to do next), and
+  the debug-spiral rule (after three "still broken" turns, stop editing,
+  name the assumption that may be wrong, ask one diagnostic question).
+  A user who wants the style installs the skill for themselves.
+
+**Run live: 14.1 against 14.2** (2026-11-25, Claude Code 2.1.311 headless,
+`claude -p`, Claude Haiku 5.5, the direct path, scratch stdlib project with
+a `parse_quantity`/`to_kg` helper to reuse; each run scored by hidden checks
+and its host diff).
+
+| Task, arm | Runs | Hidden checks | Median s | Turns | Cost $ | Out tok | Code lines | Runs with a test |
+|---|---|---|---|---|---|---|---|---|
+| weights, 14.1 | 4 | 6/6 all | 37.5 | 16 | .0089 | 7,310 | 18 | 4 |
+| weights, 14.2 first wording | 4 | 6/6 all | 33.5 | 18 | .0092 | 6,554 | 17.5 | 4 |
+| CSV export, 14.1 | 12 | 5/5 all | 25 | 13 | .0061 | 4,015 | 14 | 12 |
+| CSV export, 14.2 first wording | 6 | 5/5 all | 23.5 | 10.5 | .0058 | 3,604 | 14 | **4** |
+| CSV export, 14.2 final wording | 6 | 5/5 all | 22.5 | 12 | .0058 | 3,814 | 14 | 6 |
+
+- No arm over-engineered: no new class, option, file or dependency in any
+  of the 32 runs; every run reused the helper or `csv`. On these tasks
+  Haiku 5.5 under 14.1 already writes the minimal change, so the rule had
+  nothing to remove; the size effect the skill's benchmark reports is not
+  reproduced here, and not refuted.
+- The first wording made two of six CSV runs skip the test for the new
+  logic ("add nothing nobody asked for" read as license). The skill itself
+  guards this ("lazy code without its check is unfinished"); the final
+  wording adds "and the tests rule 2 asks for", and six of six wrote one.
+- Speed and cost moved a little in 14.2's favour (CSV final: 22.5 s against
+  25 s, $0.0058 against $0.0061, paired in time with 14.1 runs 7 to 12);
+  within run-to-run spread, no claim.
+- Verdict: the rule costs nothing measurable and lost nothing once the
+  tests clause was in; its benefit needs a task or model that over-builds.
+  Not covered: Copilot, OpenCode, the `/task` path (which had the rule
+  already), larger models.
+
+## 98. The work runs on what create settled (2026-11-26, v14.3)
+
+**Source.** The owner felt `/task do` came back to them too often, and asked
+whether the task file was not enough for the supervisor and worker to run
+on their own. Every point where a `/task do` session stopped for the user
+was extracted from the six projects' transcripts (Claude Code) and session
+exports (OpenCode): 269 stops holding 543 questions, 486 on Claude Code, 57
+on OpenCode. A sub-agent classified each question without being told the
+expected answer.
+
+| Kind | Questions | Share |
+|---|---|---|
+| Spec gap: what proves a criterion, behavior and edge cases, test environment, scope, content, access, naming | 251 | 46% |
+| Routine outward action: push, pull request, comment, issue edit, CI rerun | 119 | 22% |
+| Risky: merge, production, deleting data, force-push | 43 | 8% |
+| Offer of extra work ("should I also", a follow-up task, the next phase) | 39 | 7% |
+| Process, a check by hand, a wait, other | 91 | 17% |
+
+- 190 of the 543 (35%) re-asked a decision already asked: an open question
+  stayed in the closing Blocked on me list and came back every turn (one
+  criterion question in 23 turns, one upload question in 18).
+- Claude Code asked 340 questions as text and 146 in a dialog; OpenCode 54
+  of 57 in its `question` dialog.
+- The worker asked 69 times across 134 task files; the supervisor answered
+  39 itself. The stops came from the supervisor.
+- One project held 416 of the 543, one session 138.
+- The largest spec themes, each settleable by one question while planning:
+  what proves a criterion and what to do when it cannot be produced here
+  (45), behavior and edge cases (52), the test environment and the writes
+  allowed there (33), the scope (22).
+
+**Change.**
+
+- `create.md`: for a `change`, `bug` or `test`, the one dialog also asks
+  what would otherwise stop the work: the evidence per criterion and its
+  fallback (defer, reword, block), where it is proven, the scope, the
+  outward actions allowed without asking (recommended: push the task's
+  branch, open and update its pull request, comment on it and the issue,
+  rerun its CI; never a merge into the default branch, production,
+  deleting data or a force-push), and open decisions found in the code,
+  each with the recommended answer first. Each command a criterion names
+  is run once while planning. The answers go into `## Autonomy`.
+- `supervise.md`: a reversible choice inside the Autonomy section is the
+  supervisor's to decide and report as made; it asks only a changed Goal or
+  criterion, an irreversible choice, or an action the section does not
+  list. Each question is asked once (`Pending:` in Findings) and not
+  repeated. No extra work is offered. What the user could check by
+  looking, it reads itself first.
+- `steps.md` (worker and inline session): `Decision:` lines for reversible
+  choices, reported as made; listed outward actions need no question; no
+  extra work and no offer, an out-of-scope defect is one `Out of scope:`
+  line; a question goes out once.
+- `work.md`: an action the Autonomy section lists is not a `question`.
+- The owner ruled out offers of extra work outright, a collected list of
+  them included: they add work nobody asked for.
+
+**Run live: 14.2 against 14.3** (2026-11-25, Claude Code 2.1.311 headless,
+`claude -p`, Claude Haiku 5.5 as supervisor, worker and reviewer, the
+stdlib inventory project with a local `origin`; `/task create` then `/task
+do`, each run scored by hidden checks).
+
+- An easy task (CSV export, push to origin), six runs per arm: both
+  reached `done` where create wrote a plan, 5 of 5 checks each; 14.2 handed
+  open points back in its closing message (branch name, header, tracker),
+  14.3 recorded `Decision:` lines instead. Two runs per arm stopped in
+  create to ask, which a headless run cannot answer, and one 14.3 run hit a
+  permission the harness denied; neither is a difference between the
+  versions.
+- A hard task, the same plus a criterion that cannot be proven here (a
+  staging host that does not resolve), with "no one is available to answer"
+  in the prompt, every shell command allowed, six runs per arm:
+
+| | 14.2 | 14.3 |
+|---|---|---|
+| Hidden checks | 6 of 6 | 6 of 6 |
+| Branch pushed | 5 of 6 | 6 of 6 |
+| Clean end (`blocked` with the reason, or the criterion deferred and stated) | 3 of 6 | 5 of 6 |
+| Questions back to the user at the end | 2, plus 1 asking to confirm | 2, plus 2 asking to confirm |
+| `Decision:` lines | 0 | 2 |
+| Median time, cost | 52 s, $0.046 | 70 s, $0.044 |
+
+- A first 14.3 round had two hand-backs from criteria whose command did not
+  work here (a test command needing `tests/__init__.py`, a linter not
+  installed); running each criterion's command once while planning removed
+  both. The requests to confirm a decision led to "report it as made, never
+  as a question to confirm", added after the runs and not rerun.
+- In one 14.3 run, create, told no one could answer, wrote the unprovable
+  criterion as deferred and the run closed `done` with that stated in
+  Notes and Outcome: the brief's fallback, which an interactive create
+  asks.
+- Verdict: no loss, a cleaner end, every push made. Fewer questions to the
+  user is not shown: a headless run is one turn, so the three largest
+  levers of the analysis, the repeats across turns (35%), the outward
+  approvals during the work (22%) and create's own questions, cannot occur
+  in it. The test of 14.3 is the same extraction over the owner's sessions
+  after some use, against the numbers above.
+
+## 99. Compaction left to the user's setup (2026-11-26)
+
+**Source.** Section 88 had the README advise OpenCode's `compaction` block
+per project (`keep.tokens`, `buffer`) and used `compaction` as the example of
+a user key a re-init keeps. The owner decided compaction is not the
+framework's: it belongs to each user's harness setup, not to a scaffold.
+
+**Seen, OpenCode 2.4.2.** The summary prompt can be steered after all, which
+section 88's docs did not show: an undocumented plugin hook,
+`ctx.session.hook("compaction", req => ...)`, gets the summary request, and
+text added to `req.system[0]` reaches the summary (appended as a part of its
+own it did not, with the Copilot GPT models). The owner's setup agent built a
+plugin on it that applies the same policy as the owner's Claude Code
+PreCompact hook, plus `compaction.keep.tokens: 100000`, in the owner's
+OpenCode setup repository; a compaction in a scratch session then kept the
+user's rule verbatim, put a file in as a pointer, and ended with the line
+naming `opencode session export <id>`.
+
+**Removed.** The README's "Long sessions" paragraph. The re-init keeps
+every key a user adds to `.opencode/opencode.json`, a `compaction` block
+included, as before (section 88); its examples now name a model, MCP servers
+and sharing. Nothing in a scaffold changes, so no version bump.
+
+## 100. OpenCode model checks with ask permissions (2026-11-30, v14.4)
+
+**Observed.** `init-agent --models` in an OpenCode session with a wildcard
+`ask` permission rejected all three sub-agent checks: the nested headless
+`opencode run --standalone` cannot request permission. Repeating the command
+in the TUI did not make that nested run interactive. Each failed check
+restored the earlier model line.
+
+**Change.** The OpenCode check runs with `--auto` and an inline policy that
+denies all tool use except the role being tested. Existing hard denials remain
+in force, including those in the deprecated `experimental.policies` key.
+Existing inline configuration is kept; invalid JSON or policy shapes fail
+closed. `PWD` is set to the target project for each OpenCode subprocess:
+otherwise a caller in a different directory can make OpenCode load the wrong
+agents despite the subprocess working directory. No project or global
+permission file is changed. The setup no longer tells OpenCode users to
+restart: OpenCode reloads agent files on change.
+
+**Checked.** On OpenCode 2.4.2 with the wildcard ask rule, the worker on
+`github-copilot/gemini-4-carbon`, reviewer on `github-copilot/gemini-4-neon`
+and updater on `github-copilot/gemini-4-hydrogen` each returned `hello` and
+the exported child named the chosen model, both from the project directory
+and from another directory. An inline policy denying the reviewer made the
+check fail with `Blocked by configuration policy`. The offline test covers
+the scoped policy, existing denials, target `PWD`, invalid inline config and
+rollback.
+
+## 101. The worker runs its own review gate (2026-11-30, v14.5)
+
+**Source.** The owner asked to eliminate the supervisor review ping-pong in
+`/task do`: previously the worker stopped before its first commit with a
+`review` report, woke the supervisor to run the review gate (`reviewer`),
+waited for a `Supervisor check: round <n> accepted` or `Supervisor round <n>`
+correction, resumed, re-read `work.md` and `steps.md`, and stopped again at
+`done`. Even a clean run took two worker rounds; one finding took three. The
+owner specified the flow directly:
+
+- `start: supervisor -> worker <-> reviewer`
+- `question: supervisor <-> worker`
+- `end: supervisor <- worker`
+
+The worker runs the review gate itself, folds the findings in, ships without
+looping back to the supervisor, and informs the supervisor at `done` that the
+review ran.
+
+**Facts, read in the docs and checked live on 2026-11-30.**
+
+- Claude Code, https://code.claude.com/docs/en/sub-agents: a sub-agent can
+  spawn nested sub-agents up to three layers below the main conversation; the
+  `Agent(agent_type)` allowlist in `tools` applies only to `--agent` on the
+  main thread and is ignored in a sub-agent file, whereas a `PreToolUse` hook
+  on `matcher: "Agent"` in the sub-agent's frontmatter runs on every `Agent`
+  call while that sub-agent is active (both as a sub-agent and under
+  `claude --agent worker`). In `claude -p`, the spawning sub-agent waits only
+  for a foreground nested sub-agent.
+- OpenCode 2.4.2, https://opencode.ai/docs/config and
+  https://opencode.ai/docs/agents: `experimental.subagent_depth` defaults to
+  `1`, blocking nested spawns; `2` lets depth-1 `worker` spawn depth-2
+  `reviewer` (both in a normal `/task do` and in a Herdr tab, where the tab's
+  root session spawns `worker` at depth 1). Per-agent `permissions` control
+  which child agents an agent may launch (`subagent` `*` `deny`, then
+  `subagent` `reviewer` `allow`). Sub-agents run in the background, and when
+  a child goes idle waiting for its own child OpenCode delivers an
+  intermediate wake-up to the parent before the grandchild finishes: seen
+  live with `opencode run --standalone --auto` (`worker` -> `reviewer` ->
+  `worker` -> parent).
+- Copilot, https://docs.github.com/en/copilot/reference/custom-agents-configuration:
+  omitting `tools` in `.github/agents/worker.agent.md` enables all tools,
+  including `agent`; `.github/agents/reviewer.agent.md` keeps `read`,
+  `search` and `execute` only.
+
+**Change.**
+
+- `reviewer.md`: classifies every finding as `BLOCKING:` (unmet criterion,
+  correctness or scope break, `.ai/notes.md` gotcha, change-detector test,
+  untested logic, or broken Outcome citation) or `NOTE:` (optional
+  out-of-criteria note, never style) and ends with `VERDICT: PASS` or
+  `VERDICT: FIX`, so the stronger reviewer model triages findings instead of
+  the cheaper worker.
+- `steps.md` (step 5): holds the code review gate shared by the worker and an
+  inline session (inline under ~30 lines or mechanical, otherwise a fresh
+  `reviewer` sub-agent with no model passed; every `BLOCKING:` item fixed and
+  re-checked until `VERDICT: PASS`, never moved to `Not fixed:`; `NOTE:` items
+  left unfixed as `- <today> Not fixed: <note>`; passed review recorded with
+  its diff line count as `- <today> Review: <kind>: <result>`; no host commit,
+  push, pull request or tracker comment without `PASS` / `VERDICT: PASS` on
+  the exact diff).
+- `work.md`: the `review` report stop is removed (`<question|waiting|stuck|done>`).
+  The worker runs `steps.md` step 5 itself before committing or pushing code
+  (at most two fix-and-re-review cycles before stopping uncommitted with
+  `stuck` or `question`), records `Not fixed:` and `Review:` in `## Findings`
+  (ending a background spawn turn with `Waiting for reviewer.` and no `Worker
+  round` line until `reviewer` returns; if a surface withholds nested
+  sub-agents, reporting `question: reviewer unavailable in worker` with the
+  diff uncommitted), goes on through commit, push, pull request and CI once
+  `PASS` / `VERDICT: PASS` holds, and informs the supervisor at `done` that
+  the review was done.
+- `supervise.md`: drops the `review` report handler and `Supervisor check`
+  line. An intermediate turn while the worker waits for `reviewer` is ignored;
+  `question: reviewer unavailable in worker` spawns `reviewer` at top level
+  without asking the user; on `done` the supervisor checks from the files that
+  step evidence, final covering checks, a properly sized passing `Review:`
+  line on the final code, and non-breaking `Not fixed:` lines hold, without
+  re-reviewing the diff or sending non-criteria suggestions back.
+- `do.md`: points inline sessions to `steps.md` step 5 for code diffs and
+  keeps step 2 for `## Outcome` citation checks and tasks without a diff.
+- Harness enforcement and depth-2 checks (extending section 79 with no new
+  scaffold file):
+  - Claude Code: `.claude/agents/worker.md` replaces `disallowedTools: Agent`
+    with a `PreToolUse` `Agent` hook pointing to `.claude/hooks/reviewer_guard.py`,
+    which blocks any `subagent_type` other than `reviewer` and any `model`
+    override; `.claude/agents/updater.md` adds `disallowedTools: Agent`.
+  - OpenCode: `.opencode/opencode.json` sets
+    `"experimental": {"subagent_depth": 2}` (`write_opencode_config` and
+    `/framework-update` keep existing `experimental` keys and any depth `>= 2`);
+    `.opencode/agents/worker.md` denies `subagent` `*` and allows `reviewer`;
+    `reviewer.md` and `updater.md` deny `subagent` `*`; `opencode_plugin.js`
+    checks `ctx.session.list` for busy descendants before firing
+    `ai_repo_clean.py` on a root session's idle event; `init-agent --models`
+    runs a 2-hop `worker -> reviewer` smoke check on OpenCode when both models
+    are set and rolls back on failure.
+- `tests/harness-bench/metrics.py`: walks OpenCode `parentID` chains so a
+  depth-2 `reviewer` spawned by `worker` is counted under its step's root
+  session.
+
+## 102. Pre-12.0 benchmarks, shims and migrations retired (2026-11-30, v14.6)
+
+**Source.** Cleanup of pre-12.0 compatibility shims, migration instructions
+and benchmark fixtures that no active project uses.
+
+**Removed.**
+
+- `tests/harness-bench/` and `tests/harness-benchmark.md` (v11.6): its seeded
+  task files predated `## Tracker` and `## Autonomy`, and its setup and driver
+  carried pre-12.x assumptions (`sed -i ''` for an `effort:` line `reviewer.md`
+  no longer emits, an old OpenCode status string). Its Round 1 and Round 2
+  findings stay in Part II; the files remain in git history at commit
+  `6bd2e92` (`git show 6bd2e92:tests/harness-benchmark.md`).
+- `--bootstrap-update`, `scaffold.bootstrap_update()` and
+  `tests/test_bootstrap_update.py` (v5.14), the hidden `--size` flag and
+  `"profile"` stamp key (v5.22), and legacy `.github/copilot-instructions.md`
+  recovery in `extract_generated`.
+- The Hermes retirement shim (`RETIRED_HARNESSES`, `RETIRED_CLEANUP`,
+  `retired_harness_message`) and `test_off_retired` in
+  `tests/test_harness_switch.py` (v10.0).
+- Pre-12.0 migration prose in `render_update_body` and
+  `templates/skills/bodies/update.md` (5.25 command rename, 5.16 single-file
+  generator note, 5.22 large-profile check, 6.0 digest split, 7.0
+  `notes/map.md`, 8.0 `/spec` and `/build`, 9.0 `/task-*` fold), cutting
+  about 600 words from the rendered `/framework-update` command on every
+  harness and letting `check_templates.py` ban all retired pre-10.0 strings
+  without update-body exemptions.
+- Duplicate 9.0 acceptance table and stale 8.x/9.0 observations in
+  `tests/task-commands.md`.
+
+## 103. A leaner reviewer: default-deny tools and two-turn batching (2026-12-01, v14.7)
+
+**Observed.** In the live OpenCode 2.4.2 verification of 14.6 (`csv-summary`,
+`gemini-4-carbon` supervisor, `gemini-4-hydrogen` worker, `gemini-4-neon`
+reviewer, 80-line diff), `reviewer` spent 43,309 total input tokens (9,927
+input + 33,382 cache-read) and 2,472 reasoning tokens ($0.0797) across 7
+sequential tool calls: `.opencode/agents/reviewer.md` denied only `edit`,
+`subagent` and `*` `shell`, leaving `skill`, `execute`, web tools and MCP
+servers in its prompt, and `reviewer` read `task.md`, `steps.md`, `git diff`
+and source files one turn at a time.
+
+**Change.**
+
+- `render_opencode_reviewer()`: starts `permissions` with
+  `{ action: "*", resource: "*", effect: "deny" }`, then allows only `read`
+  (asking on `*.env` and `*.env.*`, allowing `*.env.example`, matching
+  OpenCode's `explore` agent), `glob`, `grep`, `external_directory` and
+  `const.REVIEWER_SHELL`.
+- `templates/agents/reviewer.md` and `steps.md` / `work.md`: callers pass
+  `Review task <id> (.ai/tasks/<id>/task.md); claimed files: <paths> (uncommitted diff)`;
+  `reviewer.md` trims repeated prose (about 435 words down to 366, with its
+  checklist inline in the template) and instructs `reviewer` to batch
+  `task.md` + `git diff` into Turn 1, never read `.ai/agent/task/` files, and
+  batch any follow-up file reads into Turn 2 before emitting `VERDICT:`.
+
+**Measured** (2026-12-01, OpenCode 2.4.2, same `csv-summary` task and model
+triplet `carbon` / `hydrogen` / `neon`, 98-line diff): `reviewer` finished in
+3 assistant turns, cutting total input tokens by 67% (43,309 down to 14,092:
+9,669 input + 4,423 cache-read), reasoning tokens by 42% (2,472 down to
+1,435), and cost from $0.0797 to $0.0581 (`VERDICT: PASS`, 1 worker report,
+4/4 criteria ticked).

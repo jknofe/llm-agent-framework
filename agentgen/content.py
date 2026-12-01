@@ -111,6 +111,9 @@ def render_update_body(harness: str, arg: str) -> str:
             f"     - `instructions` in `{OPENCODE_DIR}/opencode.json`: entries the\n"
             "       project already has stay, in their order. The reference's\n"
             "       `.ai/notes.md` is added once when missing, never twice.\n"
+            f"     - `experimental` in `{OPENCODE_DIR}/opencode.json`: keys the\n"
+            "       project already has stay; `subagent_depth` is at least `2`\n"
+            "       so the worker can spawn the reviewer.\n"
             f"     - `{OPENCODE_DIR}/plugins/llm-agent.js`: a hook a user added\n"
             "       here, such as a lint gate, is not framework state. Keep it.\n"
             "     - AGENTS.md outside the GENERATED markers: project-specific\n"
@@ -168,65 +171,20 @@ def render_update_body(harness: str, arg: str) -> str:
         "     --lines 80`.\n")
 
     owned = ("`.ai/notes.md`, `.ai/notes/<topic>.md`, task files under\n"
-             "`.ai/tasks/` (change specs under `.ai/changes/` before 8.0), and\n"
-             "the `GENERATED:project-context` section of AGENTS.md")
+             "`.ai/tasks/`, and the `GENERATED:project-context` section of\n"
+             "AGENTS.md")
     migrate = (
-        "   - Framework 9.0 folds `/task-create`, `/task-do` and\n"
-        "     `/task-list-all` into one `/task` (`create`, `do`, `list`). The\n"
-        "     three old skill entries are retired framework files: delete\n"
-        "     them through the recorded file list. Task files under\n"
-        "     `.ai/tasks/` keep their format; nothing there changes.\n"
-        "   - Framework 8.0 replaces `/spec` and `/build` with typed task\n"
-        "     commands (since 9.0 the one `/task`), and change specs with\n"
-        "     typed task files. The old skill entries are retired framework\n"
-        "     files; the specs are hand-filled content, so migrate them, do\n"
-        "     not regenerate them:\n"
-        "     - `git -C .ai mv changes tasks`. If `tasks/` exists already,\n"
-        "       move each directory under `changes/` into it instead, and\n"
-        "       the contents of `changes/_archive/` into `tasks/_archive/`.\n"
-        "       Then in every task directory, `_archive/` included,\n"
-        "       `git -C .ai mv` its `spec.md` to `task.md`.\n"
-        "     - In each file's frontmatter add `type: change` after `title`\n"
-        "       and `updated:` with the `created` date. Rename the heading\n"
-        "       `## Acceptance criteria` to `## Done when` and `## Tasks` to\n"
-        "       `## Steps`, and add empty `## Findings` and `## Outcome`\n"
-        "       sections before `## Notes`. Keep every goal, criterion,\n"
-        "       task line, and checkbox state exactly as written.\n"
-        "     - If `.ai/.current` names a spec, rewrite it to start with\n"
-        "       `task: <id>` and point at the moved `task.md`.\n"
-        f"     - Run `python3 {TOOLS_DIR}/tasks.py`: every migrated spec\n"
-        "       must appear in the table with type `change`.\n"
-        "   - Framework 7.1 stopped writing the `CLAUDE.md` pointer on the\n"
-        "     claude harness, and 12.19 writes it again: Claude Code reads\n"
-        "     AGENTS.md itself only when no CLAUDE.md or CLAUDE.local.md exists\n"
-        "     in the working directory or above it, so a CLAUDE.md in a parent\n"
-        "     directory left a project without its instructions. A claude\n"
-        "     project's CLAUDE.md is never retired, whatever the recorded file\n"
-        "     list says (a scaffold from before 7.1 records it as a framework\n"
-        "     file): it holds the `@AGENTS.md` import, and the user may have\n"
-        "     added text. Step 5 runs `init_agent.py --ensure-agents-import`,\n"
-        "     which creates it, appends the import to one that lacks it, or\n"
-        "     leaves one that has it. Claude Code loads AGENTS.md once either\n"
-        "     way.\n"
-        "   - Framework 7.0 retires `.ai/notes/map.md` as framework output.\n"
-        "     Do not delete it and do not remove its pointer from\n"
-        "     `.ai/notes.md`: the moment the framework stopped generating it\n"
-        "     it became ordinary notes content the user may have edited, and\n"
-        "     an update never deletes a notes leaf. Report it as no longer\n"
-        "     maintained by the framework and leave trimming it to the user.\n"
-        "     The same holds for anything else under `.ai/notes/`.\n"
-        "   - Framework 6.0 splits the project-context digest, for a scaffold\n"
-        "     coming from 5.x: AGENTS.md keeps only requirements\n"
-        "     (build/test/lint commands, required or forbidden tools, project\n"
-        "     rules, pointers to existing docs, cap ~300 tokens); the purpose\n"
-        "     paragraph, stack, module map and glossary move verbatim to\n"
-        "     `.ai/notes/map.md`, linked from `.ai/notes.md` as\n"
-        "     `- [map](notes/map.md) - module map, stack, glossary`. Move the\n"
-        "     content that is there; do not re-derive it from the codebase,\n"
-        "     and drop nothing. 7.0 stops maintaining that leaf but still\n"
-        "     wants the content off AGENTS.md rather than lost.\n"
-        "   - New or renamed sections in the digest: add the heading and move\n"
-        "     the matching content that is already there under it.\n"
+        "   - Framework 12.19 ensures a claude project's `CLAUDE.md` imports\n"
+        "     `@AGENTS.md` (Claude Code reads AGENTS.md itself only when no\n"
+        "     CLAUDE.md or CLAUDE.local.md exists in the working directory or\n"
+        "     above it). A claude project's `CLAUDE.md` is never retired,\n"
+        "     whatever the recorded file list says: it holds the `@AGENTS.md`\n"
+        "     import, and the user may have added text. Step 5 runs\n"
+        "     `init_agent.py --ensure-agents-import`, which creates it,\n"
+        "     appends the import to one that lacks it, or leaves one that has\n"
+        "     it.\n"
+        "   - Notes leaves under `.ai/notes/` are user content: an update\n"
+        "     never deletes a leaf or removes its pointer from `.ai/notes.md`.\n"
         "   - A changed task format: bring existing `.ai/tasks/<id>/task.md`\n"
         "     files up to it, keeping every goal, criterion, step, and\n"
         "     finding intact.\n"
@@ -348,39 +306,30 @@ def render_reviewer_agent() -> str:
     checks whichever the task produced."""
     return render.fill(
         "agents/reviewer.md",
-        coverage=("- Every Done-when criterion is met and covered by the check "
-                  "that fits it,\n  in the diff or as a result recorded in "
-                  "Findings: a test for logic, its\n  linter or validator "
-                  "for a declarative file.\n"
-                  "- Every claim in Outcome cites evidence in Findings, the "
-                  "evidence was\n  produced in this task rather than "
-                  "inferred, and the answer fits the\n  question in Goal. "
-                  "An unsupported claim is a gap even if it sounds right.\n"
-                  "- Every file-and-line citation the Outcome rests on "
-                  "holds: open it and\n  confirm the source says what the "
-                  "claim says. Spot-check up to three\n  citations in "
-                  "Findings that the Outcome does not use."),
         desc=("Adversarial fresh-context review of a task's result (diff, "
               "Outcome, or both) against its Done-when criteria. Use for "
               "the review gate in /task do."),
-        max_turns=ROLE_TURNS["reviewer"], project_dir="$CLAUDE_PROJECT_DIR",
-        input_block=("Input: the task file `.ai/tasks/<id>/task.md` (Goal, "
-                     "Done when, Findings,\nOutcome) plus the code diff, "
-                     "if the task changed code, and\n"
-                     "`.ai/tasks/<id>/evidence.md` where a finding points "
-                     "at it."))
+        max_turns=ROLE_TURNS["reviewer"], project_dir="$CLAUDE_PROJECT_DIR")
 
 def render_opencode_reviewer() -> str:
     """The same reviewer as an OpenCode V2 agent: a sub-agent by frontmatter,
-    with edits denied where the claude agent lists its read-only tools."""
+    with a default-deny allowlist (`*` deny, then read/glob/grep and
+    REVIEWER_SHELL) so skills, Code Mode, web tools and MCP servers are
+    omitted from its prompt (CONCEPT.md section 103)."""
     desc, body = _split_frontmatter(render_reviewer_agent())
     return ("---\n"
             f'description: "{desc}"\n'
             "mode: subagent\n"
             f"steps: {ROLE_TURNS['reviewer']}\n"
             "permissions:\n"
-            '  - { action: edit, resource: "*", effect: deny }\n'
-            '  - { action: shell, resource: "*", effect: deny }\n'
+            '  - { action: "*", resource: "*", effect: deny }\n'
+            '  - { action: read, resource: "*", effect: allow }\n'
+            '  - { action: read, resource: "*.env", effect: ask }\n'
+            '  - { action: read, resource: "*.env.*", effect: ask }\n'
+            '  - { action: read, resource: "*.env.example", effect: allow }\n'
+            '  - { action: glob, resource: "*", effect: allow }\n'
+            '  - { action: grep, resource: "*", effect: allow }\n'
+            '  - { action: external_directory, resource: "*", effect: allow }\n'
             + "".join(f'  - {{ action: shell, resource: "{cmd} *", '
                       'effect: allow }\n' for cmd in REVIEWER_SHELL) +
             "---\n"
@@ -408,14 +357,20 @@ def render_worker_agent(harness: str = "claude") -> str:
     # The body is passed as a value, so `$` inside it is never substituted.
     return render.fill("agents/worker.md", desc=desc,
                        max_turns=ROLE_TURNS["worker"],
+                       project_dir="$CLAUDE_PROJECT_DIR",
                        body=body.rstrip("\n"))
 
 def render_opencode_worker() -> str:
-    """The worker as an OpenCode V2 sub-agent, with the default permissions
-    of a sub-agent: it edits, runs the tests and commits."""
+    """The worker as an OpenCode V2 sub-agent: it edits, runs the tests,
+    spawns only `reviewer` for the review gate (CONCEPT.md section 101), and
+    commits."""
     desc, body = _split_frontmatter(render_worker_agent("opencode"))
     return (f'---\ndescription: "{desc}"\nmode: subagent\n'
-            f"steps: {ROLE_TURNS['worker']}\n---\n{body}")
+            f"steps: {ROLE_TURNS['worker']}\n"
+            "permissions:\n"
+            '  - { action: subagent, resource: "*", effect: deny }\n'
+            '  - { action: subagent, resource: "reviewer", effect: allow }\n'
+            f"---\n{body}")
 
 def render_updater_agent(harness: str) -> str:
     """The updater sub-agent /framework-update hands the update to (CONCEPT.md
@@ -430,10 +385,14 @@ def render_updater_agent(harness: str) -> str:
         max_turns=ROLE_TURNS["updater"], update_file=UPDATE_FILES[harness])
 
 def render_opencode_updater() -> str:
-    """The updater as an OpenCode V2 sub-agent: it edits and commits `.ai`."""
+    """The updater as an OpenCode V2 sub-agent: it edits and commits `.ai`,
+    and spawns no sub-agents."""
     desc, body = _split_frontmatter(render_updater_agent("opencode"))
     return (f'---\ndescription: "{desc}"\nmode: subagent\n'
-            f"steps: {ROLE_TURNS['updater']}\n---\n{body}")
+            f"steps: {ROLE_TURNS['updater']}\n"
+            "permissions:\n"
+            '  - { action: subagent, resource: "*", effect: deny }\n'
+            f"---\n{body}")
 
 def render_copilot_agent(which: str) -> str:
     """worker, reviewer or updater as a Copilot custom agent (.github/agents/
@@ -680,6 +639,10 @@ def render_opencode_config() -> str:
         command = entry[len("Bash("):-len(":*)")]
         rules.append({"action": "shell", "resource": f"{command} *",
                       "effect": "allow"})
-    # The notes hub in every session's instructions (CONCEPT.md section 86).
+    # The notes hub in every session's instructions (CONCEPT.md section 86),
+    # and depth 2 so `worker` can spawn `reviewer` (section 101).
     return json.dumps({"permissions": rules,
-                       "instructions": [NOTES_INSTRUCTION]}, indent=2) + "\n"
+                       "instructions": [NOTES_INSTRUCTION],
+                       "experimental": {
+                           "subagent_depth": OPENCODE_SUBAGENT_DEPTH}},
+                      indent=2) + "\n"
