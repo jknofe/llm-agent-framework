@@ -34,9 +34,24 @@ if attempt:
     print("{}")
     sys.exit(0)
 
-if not Path(".ai/.git").is_dir():
+if not Path(".ai").is_dir():
     print("{}")
     sys.exit(0)
+
+# A scaffold whose `git init .ai` failed (the scaffolder only warns) would
+# otherwise leave this hook silent and the commit rule unenforceable. Heal it
+# here: create the repo and let the dirty check below ask for the first commit.
+healed = False
+if not Path(".ai/.git").exists():
+    try:
+        init = subprocess.run(["git", "init", "-q", ".ai"],
+                              capture_output=True, text=True)
+    except OSError:
+        init = None
+    if init is None or init.returncode != 0:
+        print("{}")
+        sys.exit(0)
+    healed = True
 
 r = subprocess.run(
     ["git", "-C", ".ai", "status", "--porcelain"],
@@ -48,7 +63,10 @@ if r.returncode == 0 and r.stdout.strip():
     # half-written files, and only this session knows which are its own.
     dirty = [ln[3:].strip() for ln in r.stdout.splitlines() if ln.strip()]
     shown = ", ".join(dirty[:8]) + (" ..." if len(dirty) > 8 else "")
-    reason = ("Uncommitted .ai changes: " + shown + ". Commit the ones you "
+    reason = ("Created the missing .ai git repository; commit its current "
+              "content now: git -C .ai add " + " ".join(dirty) + " && git -C "
+              '.ai commit -m "init: track .ai".') if healed else (
+              "Uncommitted .ai changes: " + shown + ". Commit the ones you "
               "changed now: git -C .ai add <your paths> && git -C .ai "
               'commit -m "<short summary>". Leave paths of another task '
               "running in parallel (a .ai/.current-<id> pointer) to its "
