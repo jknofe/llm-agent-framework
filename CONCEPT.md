@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-12-01, v14.7.** The framework rests on four premises, stated in
+**State: 2026-12-01, v14.8.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -83,7 +83,8 @@ writing one costs on every session that loads it.
   has. No purpose paragraph, no module map, no glossary.
 
 `.ai/` is its own nested git repository, gitignored from the host, committed
-after every change. It stays private: no remote, no team sharing.
+after every change. It stays private: no remote, no team sharing. If it is
+missing, the turn-end hook creates it and asks for the first commit.
 
 ### How it gets there
 `/explore` asks the user what the code cannot tell it and records the answers.
@@ -623,6 +624,11 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v14.8 (2026-12-01, `ai_repo_clean.py` heals a missing `.ai` repository,
+section 104. A scaffold whose `git init .ai` failed left the turn-end hook
+silent; the hook now creates the repository and blocks once for the first
+commit.)
 
 v14.7 (2026-12-01, a leaner reviewer: default-deny tools and two-turn
 batching, section 103. OpenCode's `reviewer` switches to a `*` deny allowlist
@@ -7428,3 +7434,21 @@ triplet `carbon` / `hydrogen` / `neon`, 98-line diff): `reviewer` finished in
 9,669 input + 4,423 cache-read), reasoning tokens by 42% (2,472 down to
 1,435), and cost from $0.0797 to $0.0581 (`VERDICT: PASS`, 1 worker report,
 4/4 criteria ticked).
+
+## 104. `ai_repo_clean.py` heals a missing `.ai` repository (2026-12-01, v14.8)
+
+**Observed.** Two OpenCode 14.7 scaffolds in cluster folders (no host git
+repository, one `.ai/` above several repos) had `.ai/` without `.git`.
+`ai_commit()` only prints `warning: git init failed in .ai` and goes on, and
+`ai_repo_clean.py` exited silently without `.ai/.git`, so the commit rule had
+no enforcement and the gap surfaced only when `/explore` reached its commit
+step. A fresh 14.7 scaffold into a cluster folder does create `.ai/.git`; the
+failure is environmental (cause not reproduced), so the fix belongs where it
+is caught every turn, not in the scaffolder.
+
+**Change.** `templates/hooks/ai_repo_clean.py`: when `.ai/` exists without
+`.git`, run `git init -q .ai`; on success, block once with the paths to add
+and `git -C .ai commit -m "init: track .ai"` (path-scoped, never `add -A`).
+If `.ai/` is absent or `git init` fails, pass as before. One script, so all
+three harnesses get it. `tests/test_ai_repo_clean.py` pins absent, clean,
+dirty, retry and self-heal.
