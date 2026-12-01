@@ -220,13 +220,15 @@ def opencode_test(root: Path, role: str, value: str) -> tuple:
                 error = str(state.get("error") or "")
     ran = ""
     if child:
-        export = subprocess.run([oc, "session", "export", child], **quiet)
+        export = subprocess.run(
+            [oc, "session", "export", child, "--standalone"], **quiet)
         try:
             ran = ran_on(json.loads(export.stdout))
         except ValueError:
             pass
     if parent:
-        subprocess.run([oc, "session", "delete", parent], **quiet)
+        subprocess.run(
+            [oc, "session", "delete", parent, "--standalone"], **quiet)
     reply = "\n".join(texts)
     if not REPLY.search(reply):
         why = error or reply.strip() or run.stderr.strip() or "no reply"
@@ -279,19 +281,22 @@ def opencode_nested_test(root: Path, reviewer_value: str) -> tuple:
                 error = str(state.get("error") or "")
     grandchild, gran = None, ""
     if child:
-        wexp = subprocess.run([oc, "session", "export", child], **quiet)
+        wexp = subprocess.run(
+            [oc, "session", "export", child, "--standalone"], **quiet)
         for cand in re.findall(r'sessionID[=:\\"\s]+(ses_[\w-]+)', wexp.stdout):
             if cand not in (parent, child):
                 grandchild = cand
                 break
     if grandchild:
-        rexp = subprocess.run([oc, "session", "export", grandchild], **quiet)
+        rexp = subprocess.run(
+            [oc, "session", "export", grandchild, "--standalone"], **quiet)
         try:
             gran = ran_on(json.loads(rexp.stdout))
         except ValueError:
             pass
     if parent:
-        subprocess.run([oc, "session", "delete", parent], **quiet)
+        subprocess.run(
+            [oc, "session", "delete", parent, "--standalone"], **quiet)
     reply = "\n".join(texts)
     if not REPLY.search(reply):
         why = error or reply.strip() or run.stderr.strip() or "no reply"
