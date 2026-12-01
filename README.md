@@ -374,7 +374,9 @@ obedience:
   entries there survive a re-init and an update, as does any other key you
   add to that file (a model, MCP servers). Copilot reads the hub itself.
 - `ai_repo_clean.py` (turn end) blocks ending a turn while the `.ai` repo
-  has uncommitted changes, so notes and task files are not silently dropped. Not
+  has uncommitted changes, so notes and task files are not silently dropped.
+  If `.ai/` has no repository (the scaffolder's `git init` failed), it
+  creates one and asks for the first commit. Not
   absolute: every harness overrides a turn-end block after a few consecutive
   passes, so the protocol rule in `AGENTS.md` remains the backstop.
 - `git_guard.py` (before a shell command) blocks the two git guardrails at
