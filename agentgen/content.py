@@ -307,8 +307,9 @@ def render_reviewer_agent() -> str:
     return render.fill(
         "agents/reviewer.md",
         desc=("Adversarial fresh-context review of a task's result (diff, "
-              "Outcome, or both) against its Done-when criteria. Use for "
-              "the review gate in /task do."),
+              "Outcome, or both) against its Done-when criteria, or of a "
+              "worker's direct-brief diff against that brief. Use for the "
+              "review gate in /task do and the worker's direct review."),
         max_turns=ROLE_TURNS["reviewer"], project_dir="$CLAUDE_PROJECT_DIR")
 
 def render_opencode_reviewer() -> str:

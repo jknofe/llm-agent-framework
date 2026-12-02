@@ -133,7 +133,7 @@ file list retires nothing and prints what to remove by hand.
    into `AGENTS.md`. Your answers are the part that measured positive, so
    letting it run unattended gets you most of the cost and little of the
    benefit.
-2. **Work**: ask for what you want. Small reads or edits (1–2 files, short
+2. **Work**: ask for what you want. Small reads or edits (1-2 files, short
    output) run directly in session; context-heavy work (CI logs, artifacts,
    investigations) or clear multi-step fixes, tests, or PR loops are
    automatically delegated to the `worker` sub-agent with a concrete,
