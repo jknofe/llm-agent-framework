@@ -133,12 +133,15 @@ file list retires nothing and prints what to remove by hand.
    into `AGENTS.md`. Your answers are the part that measured positive, so
    letting it run unattended gets you most of the cost and little of the
    benefit.
-2. **Work**: ask for what you want. The agent reads what it needs, does it
-   as the smallest complete change (reuse before new code, no extras nobody
-   asked for),
-   runs the tests that cover what it changed and lint on those files, notes
-   anything durable in `.ai/notes.md` and commits `.ai`. This is the default
-   path for every task.
+2. **Work**: ask for what you want. Small reads or edits (1–2 files, short
+   output) run directly in session; context-heavy work (CI logs, artifacts,
+   investigations) or clear multi-step fixes, tests, or PR loops are
+   automatically delegated to the `worker` sub-agent with a concrete,
+   self-contained brief and zero `/task` ceremony (using a read-only
+   investigation brief first if the exact fix is not yet known). Either way,
+   the agent makes the smallest complete change, runs covering tests and lint,
+   notes anything durable in `.ai/notes.md`, and commits `.ai`. This is the
+   default path for every task.
 3. **Opt in to a plan** when you want a task written down and reviewed:
    `/task create BUG-7 Nav goal lost after reboot` asks you for its type
    (`change`, `bug`, `investigation`, `test`) unless you named it, and
