@@ -8,7 +8,7 @@ from datetime import date
 
 TODAY = date.today().isoformat()
 
-FRAMEWORK_VERSION = "14.8"
+FRAMEWORK_VERSION = "15.0"
 
 FRAMEWORK_JSON = ".ai/agent/framework.json"
 
@@ -145,8 +145,8 @@ _SKILL_DESCRIPTIONS = {
 
 ARG_HINTS = {
     "explore": "[focus]",
-    "task": "[create|do|list|tree] <id> [title...|inline|herdr]",
+    "task": "[create|do|list|tree] <id> [title...|inline]",
     "framework-models": "[worker=<model>] [reviewer=<model>] "
                         "[updater=<model>]",
-    "framework-update": "[dry-run] [inline|herdr]",
+    "framework-update": "[dry-run] [inline]",
 }

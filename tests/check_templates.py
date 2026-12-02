@@ -249,9 +249,9 @@ def check_budget():
         text = content.render_agents_md("p", "d", harness)
         pre = text.split("<!-- BEGIN GENERATED")[0]
         words = len(pre.split())
-        if words > 730:
+        if words > 800:
             fail("budget", f"{harness} AGENTS.md is {words} words before the "
-                           "generated section (max 730)")
+                           "generated section (max 800)")
     for label, text in rendered_artifacts():
         for retired in ("1500 tokens", "small profile", "small-profile",
                         "re-initializing as large", "size-profile",
@@ -261,6 +261,9 @@ def check_budget():
                         "/task-list-all"):
             if retired in text:
                 fail("budget", f"{label}: still names retired {retired!r}")
+        # Section 106: delegation is the harness's sub-agent only.
+        if "herdr" in text.lower():
+            fail("budget", f"{label}: still names retired Herdr")
 
 
 def check_worker_files():

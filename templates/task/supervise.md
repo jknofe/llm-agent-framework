@@ -98,9 +98,8 @@ check by looking (a link resolves, a page shows, a run's status), read
 yourself first; ask them only for what you cannot reach.
 
 Commit `.ai` and continue the same worker in one turn, the two calls
-together: it reads the file, not the commit. Continue it with its context (its Herdr
-tab, or a sub-agent your harness can send a message to after it
-reported); tell it to read `work.md` again, then Findings, and go on. Otherwise spawn a fresh worker with the same
+together: it reads the file, not the commit. Continue it with its context (a
+sub-agent your harness can send a message to after it reported); tell it to read `work.md` again, then Findings, and go on. Otherwise spawn a fresh worker with the same
 prompt: the file holds everything it needs. When the worker reports
 `done` and you accept it, append `- <today> Delegation: <model>,
 <reports> report(s), <done|taken over|blocked>` to Findings, where
