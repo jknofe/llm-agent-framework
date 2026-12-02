@@ -90,8 +90,8 @@ themselves.
    filled, no `${...}` left in any rendered artifact, rendered tools parse
    as Python, rendered settings parse as JSON, no em dash in a template
    (CONCEPT.md section 8), the same command names on every harness, and
-   AGENTS.md under 730 words before its generated section on every harness
-   (CONCEPT.md sections 36, 72, 97) with no leftover text describing retired
+   AGENTS.md under 800 words before its generated section on every harness
+   (CONCEPT.md sections 36, 72, 97, 105) with no leftover text describing retired
    pre-10.0 artifacts. `safe_substitute` leaves a mistyped slot in place
    silently, so the slot check is the only thing between a typo and a broken
    scaffold.

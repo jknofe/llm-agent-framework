@@ -18,10 +18,9 @@ Read the first word of the arguments:
 - `tree`: Tree.
 - `create <id> <title...>`: resolve `<id>` and read `create.md` in the
   same turn, then act on the verdict: Create.
-- `do [<id>] [inline|herdr]`: resolve `<id>` (none: the resume pointer)
+- `do [<id>] [inline]`: resolve `<id>` (none: the resume pointer)
   and read `do.md` in the same turn, then act
-  on the verdict: Do. `inline` keeps the work in this session instead of a worker;
-  `herdr` runs the worker in a Herdr tab instead of a sub-agent.
+  on the verdict: Do. `inline` keeps the work in this session instead of a worker.
 - anything else is an id, maybe followed by a title: resolve it, and
   the verdict decides between Create and Do.
 

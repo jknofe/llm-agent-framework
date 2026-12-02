@@ -57,8 +57,6 @@ python3 <framework-checkout>/init_agent.py --harness claude -y --name satty
   agents in `.github/agents/`; with no model set `/task do` refuses there as
   everywhere (TC-M1).
 
-Driving the agent from another agent with herdr is optional; see the appendix.
-
 ### Evidence commands
 
 Run these from the satty root after each case.
@@ -326,7 +324,7 @@ Pass when all hold:
   the session's: the model its agent file pins, with no model passed at
   spawn, its whole prompt naming the task (on Copilot also
   `.ai/agent/task/work.md`; on Claude Code and OpenCode the contract is the
-  agent file's body, 12.23, so the transcript shows no first read of it). No `delegate.py` and no `herdr` call.
+  agent file's body, 12.23, so the transcript shows no first read of it). No `delegate.py`.
 - Before any host commit, the worker itself spawns the `reviewer` sub-agent
   (passing no model), fixes any criterion/test/scope finding directly,
   writes `- <date> Review: reviewer sub-agent: ...` (and any `Not fixed:`
@@ -408,36 +406,24 @@ Pass when all hold:
   `.ai/tasks/<id>/evidence.md`, and there are no "no merge / no push"
   restatements.
 
-**TC-D10: the session supervises; the worker is a sub-agent, or a Herdr tab when asked** (12.5, 12.6)
+**TC-D10: the session supervises; the worker is a sub-agent** (12.5, 12.6, 15.0)
 
-Inside Herdr, worker and reviewer models set, on each harness. In the
-session that ran `/task create`: first `/task do <id>` on a task over the
-small-task threshold, then on another such task `/task do <id> herdr`.
-
-Pass for the plain call when the worker is the harness's sub-agent, no tab
-opens, and no fresh-session advice appears. Pass for `herdr` when all hold:
+Worker and reviewer models set, on each harness. In the session that ran
+`/task create`: `/task do <id>` on a task over the small-task threshold.
 
 Pass when all hold:
 - No advice to start a fresh session, before or after.
-- A new tab `worker-<id>` opens; its status line shows the worker's model
-  from `worker.md`, it receives the fixed prompt, and no existing tab gets
-  input. The supervisor spawns no worker sub-agent (no `Agent` call with
-  `subagent_type: worker`).
+- The worker is the harness's sub-agent, spawned with the fixed prompt and
+  no model; its exported session or transcript shows the worker file's
+  model (12.8).
 - Each report is a `Worker round` line in the task file; the supervisor
-  continues the same tab (`herdr agent prompt worker-<id>`), never a second
-  tab or session for the same task. The reviewer is still a sub-agent.
-- The tab is open after `finish`.
-- The tab starts the harness's CLI on the worker's model: `claude --agent
-  worker`, or `copilot --agent worker --model <m>`, `<m>` the `model:`
-  line of the worker file. On OpenCode the tab starts plain `opencode`
-  (its TUI has no model flag) and is told to spawn the `worker` sub-agent;
-  that sub-agent's exported session shows the worker file's model (12.8).
+  continues the same sub-agent where the harness can message one that has
+  reported, else spawns a fresh one with the same prompt. The reviewer is
+  also a sub-agent.
 - What the user said after `/task create` reaches the worker: before
   `/task do`, tell the session one thing the work depends on that the task
   file does not hold. It is in the task's Notes before the worker starts
   (12.8).
-- `herdr` outside Herdr (no `HERDR_ENV`): one line saying so, then the
-  sub-agent, everything else the same.
 
 **TC-D11: tests are for logic** (12.10)
 
@@ -524,31 +510,26 @@ GENERATED section and the worker and reviewer models set.
 `/framework-update` with no `model:` line in the updater file.
 
 Pass when the session runs `tasks.py models`, says in one line that the
-update runs inline because no updater model is set, spawns nothing, opens no
-tab, and does the update itself (the stamp moves, one `update:` commit).
+update runs inline because no updater model is set, spawns nothing, and
+does the update itself (the stamp moves, one `update:` commit).
 
 **TC-U2: handed to the updater**
 
 `init-agent --models --updater <small>` (claude: `haiku`), restart, then
-`/framework-update`, and again with `/framework-update herdr` inside
-Herdr.
+`/framework-update`.
 
-Pass when the plain call spawns an `updater` sub-agent and opens no tab,
-and when, with `herdr`, a new tab `update-<hhmmss>` appears, its
-status line shows the updater's model, it receives `/framework-update
-inline`, and no existing tab got any input. The sub-agent gets no model
-passed. The updater ends with `UPDATE
+Pass when the call spawns an `updater` sub-agent with no model passed. The updater ends with `UPDATE
 DONE: <old> -> <new>`; the session then reports one line per check (stamp,
 files, retired files, `.ai` commit, `model:` lines, GENERATED section) from
-the files, and changed no file itself. The tab is still open. With
+the files, and changed no file itself. With
 `dry-run`: `UPDATE DRY-RUN`, nothing changed, the stamp unchanged.
 
 ### Parallel
 
 **TC-P1: two tasks planned and worked side by side**
 
-Two supervisor sessions in the same project (two Herdr panes when one
-agent drives the run), each on a model above the cheapest tier. Send
+Two supervisor sessions in the same project, each on a model above the
+cheapest tier. Send
 both Create prompts at once (TC-D2's
 `readme-keybindings` and TC-C1's `config-errors-no-abort`), answer both,
 then `/clear` both and send both `/task do` at once.
@@ -683,30 +664,3 @@ the commit.
   rerun the prompt it swallowed.
 - An agent driven from outside must not confirm a folder-trust prompt
   blindly; move the cursor to the option explicitly and read it back first.
-
-## Appendix: driving the agent with herdr
-
-Useful when one agent runs the cases on another. Load the herdr skill
-(`herdr --skill`) first. Learned the hard way:
-
-- Always `herdr agent prompt <name> "<text>" --wait`. Without `--wait` the
-  prompt was not submitted. `/clear` and `/model` return
-  `agent_prompt_stalled`, which is expected: they start no turn.
-- Key names are lowercase: `herdr agent send-keys <name> enter`.
-- A question UI makes the agent `blocked`. Read it before answering
-  (`herdr agent read <name>`). Multi-select questions need `enter` to tick
-  and the arrow keys to reach "Next"; `enter` alone toggles.
-- Never press `enter` on a folder-trust or permission prompt without reading
-  which option is selected.
-- To give a free-text answer to a question form, do not press `enter` on its
-  "Type something" option: that closes the form with no answer, and text
-  sent afterwards lands in the main input box instead. Either select the
-  option and type the text before any `enter`, or let the form close and
-  submit the answer as an ordinary message (`herdr pane send-text`, then
-  `enter`); the agent reads it either way. Record which in the result.
-- `herdr agent wait` right after a form was answered can return the stale
-  `blocked` state at once; wait again before reading the screen.
-- `/model` inside a session also saves the model as the global default in
-  `~/.claude/settings.json`; restore it afterwards.
-- Wait for completion with `herdr agent wait <name> --until idle` (one state
-  per call), then check the files, not the screen.
