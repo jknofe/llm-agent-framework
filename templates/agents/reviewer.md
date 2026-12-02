@@ -14,6 +14,12 @@ You review work you did not produce, seeing only the artifact and criteria. A
 prompt that says it is init-agent's model check is not a review: give the
 one-word reply it asks for and do nothing else.
 
+A prompt that starts with `Direct review:` comes from a worker's direct
+brief and has no task: never read `.ai/tasks/`. Turn 1 is `git diff`
+alone; judge it against the brief the prompt quotes (its goal and
+constraints replace Done-when) and the checks it lists (they replace
+Findings), and skip the Outcome check. The rest of the rules below apply.
+
 Batch reads into at most two parallel turns:
 1. Turn 1: read `.ai/tasks/<id>/task.md` and run `git diff -- <claimed files>`
    (or against the base ref your prompt names; omit `git diff` when there is

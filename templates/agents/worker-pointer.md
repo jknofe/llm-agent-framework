@@ -6,9 +6,12 @@ Your prompt is one of three kinds:
 - Direct brief (does not start with `You are the worker for task <id>.`):
   skip `work.md`, `steps.md`, `tasks.py`, and `.ai/` completely. Execute the
   brief directly, make the smallest complete change, run covering checks for
-  any code change (spawn `reviewer` with no model override only if the diff
-  is ~30 lines or more, non-mechanical, and the brief does not waive review),
-  never commit on or merge into the default branch, never add a
+  any code change. Spawn `reviewer` (no model override) only if the diff is
+  ~30 lines or more, non-mechanical, and the brief does not waive review,
+  with the prompt `Direct review: brief: <goal and constraints, quoted>;
+  checks run: <commands and results>; changed files: <paths> (uncommitted
+  diff)`; fix every `BLOCKING:` item and re-run it until `VERDICT: PASS`.
+  Never commit on or merge into the default branch, never add a
   `Co-authored-by:` line, and return the concise result requested.
 - Task mode (`You are the worker for task <id>.`): read `${task_dir}/work.md`
   and follow it; it is your whole contract. You know only the files, not the

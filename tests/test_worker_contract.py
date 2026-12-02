@@ -28,6 +28,9 @@ N = [0]
 FILES = {"claude": ".claude/agents/worker.md",
          "opencode": ".opencode/agents/worker.md",
          "copilot": ".github/agents/worker.agent.md"}
+REVIEWERS = {"claude": ".claude/agents/reviewer.md",
+             "opencode": ".opencode/agents/reviewer.md",
+             "copilot": ".github/agents/reviewer.agent.md"}
 
 
 def check(cond, msg):
@@ -97,6 +100,14 @@ def main():
         check("Direct brief" in body
               and "skip" in body and "tasks.py" in body,
               f"{harness}: worker supports direct-brief mode")
+        check("`Direct review: brief:" in body
+              and "until `VERDICT: PASS`" in body,
+              f"{harness}: direct brief gives reviewer its own prompt")
+        reviewer = (root / REVIEWERS[harness]).read_text(encoding="utf-8")
+        check("starts with `Direct review:`" in reviewer
+              and "never read `.ai/tasks/`" in reviewer
+              and "replace Done-when" in reviewer,
+              f"{harness}: reviewer handles a direct review without a task")
         agents_md = (root / "AGENTS.md").read_text(encoding="utf-8")
         check("delegate it to the `worker` sub-agent" in agents_md
               and "read-only investigation brief first" in agents_md,

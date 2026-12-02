@@ -296,8 +296,11 @@ Rules that came from failures, not from theory:
   PR loop delegates to the `worker` sub-agent (never the built-in general
   agent; pass no model) with a concrete, self-contained brief and no `/task`
   ceremony (if unsure of the fix, a read-only investigation brief runs
-  first, then a concrete fix brief). Either way: make the smallest complete
-  change (reuse what the code, the standard library or an installed
+  first, then a concrete fix brief). A worker on a direct brief that
+  spawns `reviewer` sends a `Direct review:` prompt quoting the brief and
+  the checks it ran; `reviewer` reads no task file and judges the diff
+  against those instead of Done-when and Findings. Either way: make the
+  smallest complete change (reuse what the code, the standard library or an installed
   dependency has; no option, abstraction or dependency nobody asked for;
   every caller the change breaks fixed and the tests rule 2 asks for), run
   the covering tests if code changed, note what is durable, commit `.ai`
@@ -7472,7 +7475,7 @@ dirty, retry and self-heal.
 `cleaning-oc-elephant` session (OpenCode 2.4.2): an Artifactory/ELF
 investigation (`53.3 s`, 5 turns, 10 tools, `$0.178`) and an x86-64 ELF filter
 bugfix + tests + PR + CI wait + ntfy (`132.0 s`, 15 turns, 19 tools, `$0.284`),
-both dispatched with complete self-contained briefs (2.1k–2.8k chars) from a
+both dispatched with complete self-contained briefs (2.1k-2.8k chars) from a
 warm Elephant session, with zero `/task` ceremony and one durable note update
 afterwards. Both ran on OpenCode's built-in `general` sub-agent (inheriting
 `gemini-4-neon#medium`) because the framework had no middle lane between
@@ -7501,7 +7504,7 @@ cost and speed with zero `/task` rule bleed (`tasks.py`, `work.md`, `steps.md`,
 **Change.**
 
 - `templates/agents/worker-preamble.md` and `worker-pointer.md`: three-way
-  dispatch — `init-agent`'s model check, direct brief (prompt does not start
+  dispatch: `init-agent`'s model check, direct brief (prompt does not start
   with `You are the worker for task <id>.`: skip `work.md`, `steps.md`,
   `tasks.py` and `.ai/`, execute directly, run covering checks and spawn
   `reviewer` only if diff `>= ~30` lines, non-mechanical and review is not
@@ -7512,9 +7515,20 @@ cost and speed with zero `/task` rule bleed (`tasks.py`, `work.md`, `steps.md`,
   (1-2 files, short output) directly in session, and automatically delegates
   context-flooding work (CI logs, artifacts, investigations) or clear
   multi-step fix/test/PR loops to `worker` (never built-in `general`, no
-  model override) with a self-contained brief — using a read-only
+  model override) with a self-contained brief, using a read-only
   investigation brief first when unsure of the fix. `/task` stays opt-in.
   The `AGENTS.md` tripwire in `tests/check_templates.py` moves from 730 to
   800 words (Copilot renders at 797).
-- `tests/test_worker_contract.py` pins direct-brief mode and `AGENTS.md`
-  routing across all three harnesses.
+- Direct review (added in review, before release): a `reviewer` spawned
+  from a direct brief had no task file, no Done-when and no Findings, so
+  `reviewer.md` (Turn 1 reads `.ai/tasks/<id>/task.md`, a missing check in
+  Findings is `BLOCKING:`) would fail every such review. The worker now
+  sends `Direct review: brief: <goal and constraints, quoted>; checks run:
+  <commands and results>; changed files: <paths> (uncommitted diff)` and
+  loops to `VERDICT: PASS`; `templates/agents/reviewer.md` reads no
+  `.ai/tasks/` for that prefix, runs `git diff` alone in Turn 1, takes the
+  brief for Done-when and the listed checks for Findings, and skips the
+  Outcome check. `render_reviewer_agent()`'s description names both uses.
+- `tests/test_worker_contract.py` pins direct-brief mode, the direct-review
+  prompt on the worker, the reviewer's direct-review branch, and
+  `AGENTS.md` routing across all three harnesses.
