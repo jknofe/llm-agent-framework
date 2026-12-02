@@ -182,8 +182,8 @@ Since 11.0 `/task do` splits into two roles, after Google's
 Elephant-Goldfish Model (section 50); since 11.3 the worker does the whole
 job and the supervisor none of it (section 53). The worker is the
 framework's `worker` agent, defined beside `reviewer` on every harness
-(section 55), run as the harness's sub-agent, or in a Herdr tab of its
-own when the user asks for `herdr`, on every harness (section 68): on the model its agent file names, which the user sets per
+(section 55), run as the harness's sub-agent on every harness (section
+106): on the model its agent file names, which the user sets per
 project (`init-agent --models`, section 59) and which `/task do` refuses to
 work without, never a default and never the session's, and it knows
 only `.ai/notes.md`, the task file and its contract (the body of its agent
@@ -371,12 +371,10 @@ itself: it hands the update to the `updater` sub-agent, on the small model
 the project chose for it (`init-agent --models --updater`, the same
 mechanism as the worker and reviewer, section 59), and checks the result
 from the files: stamp, file list, `.ai` commit, `model:` lines, the
-GENERATED section. The updater is the harness's sub-agent; with
-`herdr` it gets a tab of its own that stays open for the user, on every
-harness. No updater model, or `inline`, means the update runs in the
-session as before; the framework never picks a model for it (sections 64
-and 68). The worker of `/task do` follows the same rule: a sub-agent by
-default, a Herdr tab only when asked.
+GENERATED section. The updater is the harness's sub-agent. No updater
+model, or `inline`, means the update runs in the session as before; the
+framework never picks a model for it (section 64). The worker of `/task do`
+follows the same rule: always the harness's sub-agent (section 106).
 
 ## Property 4: bounded own footprint
 
@@ -639,7 +637,9 @@ Adds a middle lane between in-session direct work and `/task`: `AGENTS.md`
 routes context-heavy investigations and clear multi-step fixes/PRs directly to
 the `worker` sub-agent with a self-contained brief and zero `/task` ceremony,
 while `worker` supports both direct-brief mode and `/task do` mode with no new
-agent file. Tagged 14.7 as `delta` before this release line.)
+agent file. Tagged 14.7 as `delta` before this release line. The
+Herdr-tab path for `/task do` and `/framework-update` is retired: delegation
+is the harness's sub-agent only, section 106.)
 
 v14.8 (2026-12-01, `ai_repo_clean.py` heals a missing `.ai` repository,
 section 104. A scaffold whose `git init .ai` failed left the turn-end hook
@@ -7532,3 +7532,34 @@ cost and speed with zero `/task` rule bleed (`tasks.py`, `work.md`, `steps.md`,
 - `tests/test_worker_contract.py` pins direct-brief mode, the direct-review
   prompt on the worker, the reviewer's direct-review branch, and
   `AGENTS.md` routing across all three harnesses.
+
+## 106. Herdr tabs retired: delegation is the harness's sub-agent (2026-12-02, v15.0)
+
+**Observed.** Since section 68, `/task do <id> herdr` and
+`/framework-update herdr` could run the worker or updater in a terminal tab
+instead of a sub-agent, with per-harness start flags (`claude --agent`,
+`copilot --agent --model`, a plain `opencode` told to spawn the sub-agent).
+In the owner's use over the last week the harness's own sub-agent did the
+job on OpenCode and Claude Code without the tab, and a user who wants a
+task in a tab can tell the session so in plain words. The path cost an
+argument on two commands, a rendered `herdr_tab` block in `supervise.md`
+and the update body, and a test of tab start flags.
+
+**Change.**
+
+- `agentgen/content.py`: `HERDR_START`, `HERDR_PROMPT`, `HERDR_CONTINUE`,
+  `herdr_prompt()` and `herdr_tab()` removed. `supervise.md`'s placement is
+  one line, the harness's sub-agent with no model; the update body's step 0
+  spawns the `updater` sub-agent only.
+- `agentgen/const.py`: `herdr` dropped from the `/task` and
+  `/framework-update` argument hints; `templates/skills/task.md`,
+  `templates/skills/bodies/update.md`, `templates/task/supervise.md` and
+  the `notes_session.py` docstring no longer name it.
+- `tests/check_templates.py` fails on any rendered artifact naming Herdr;
+  the tab start-flag test in `tests/test_models.py` is removed;
+  `tests/task-commands.md` drops the `herdr` cases (TC-D10, TC-U2) and its
+  Herdr driving appendix.
+- No file is retired: the text leaves existing projects through
+  `/framework-update`'s merge of the changed framework files.
+- Part II and Part III keep their Herdr history as evidence.
+

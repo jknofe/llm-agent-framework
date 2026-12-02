@@ -8,9 +8,9 @@ lost to a compaction. The text is built by `tasks.py notes --session`, which
 owns the size cap, the header and the freshness flags (CONCEPT.md sections
 82 and 83); this script only runs it.
 
-Skipped when `agent_type` is `worker`: a worker started with
-`claude --agent worker` (the Herdr tab) reads the hub itself, as its contract
-says, and must not get it twice. A sub-agent spawned by the Agent tool never
+Skipped when `agent_type` is `worker`: a session started as
+`claude --agent worker` reads the hub itself, as its contract says, and must
+not get it twice. A sub-agent spawned by the Agent tool never
 runs SessionStart, which is a per-session event.
 
 Fails open: any error, a missing tool or a slow one prints nothing and exits

@@ -145,30 +145,15 @@ def render_update_body(harness: str, arg: str) -> str:
             f"   - `{COPILOT_HOOKS_DIR}/llm-agent.json` parses as JSON and every\n"
             "     hook command it names points at a file that exists.\n")
 
-    # Step 0's hand-off (CONCEPT.md sections 64 and 68): the harness's
-    # sub-agent by default, a Herdr tab when the user asks for `herdr`.
-    update_prompt = {
-        "claude": "/framework-update inline",
-        "copilot": ("Run framework-update inline: read "
-                    f"{UPDATE_FILES[harness]} and follow it."),
-        # OpenCode's tab spawns the updater as a sub-agent (herdr_tab), and
-        # a sub-agent's prompt cannot be a slash command.
-        "opencode": "Run the framework update inline.",
-    }[harness]
+    # Step 0's hand-off (CONCEPT.md sections 64 and 106): the harness's
+    # sub-agent, always.
     handoff = (
-        "   - By default, spawn a fresh `updater` sub-agent, passing no\n"
+        "   - Spawn a fresh `updater` sub-agent, passing no\n"
         "     model (its file names one), with the prompt `Run the framework\n"
         "     update inline.` (`Run the framework update inline, dry-run.`\n"
         "     with `dry-run`). When the harness returns from the spawn\n"
         "     before the updater has finished, wait for its last line\n"
-        "     before you check anything.\n"
-        + "\n".join("   " + ln if ln else ln for ln in herdr_tab(
-            harness, "updater", "update-<hhmmss>", update_prompt
-        ).split("\n")).rstrip(" ") +
-        "     `<hhmmss>` is the current time. Add `dry-run` to the prompt\n"
-        "     when the user gave it; read the updater's last line with\n"
-        "     `herdr agent read update-<hhmmss> --source recent-unwrapped\n"
-        "     --lines 80`.\n")
+        "     before you check anything.\n")
 
     owned = ("`.ai/notes.md`, `.ai/notes/<topic>.md`, task files under\n"
              "`.ai/tasks/`, and the `GENERATED:project-context` section of\n"
@@ -347,7 +332,7 @@ def render_worker_agent(harness: str = "claude") -> str:
     them. Copilot keeps a pointer to the file: the contract-as-body change
     was not made there. The file `work.md` stays on every harness: Copilot's
     worker, a continued worker (which re-reads it, its text being only as
-    old as its start) and the supervisor's prompt for a Herdr tab read it."""
+    old as its start) and the Copilot spawn prompt read it."""
     desc = ("Works /task do tasks and delegated direct briefs (investigations, "
             "log triage, single-shot changes/PRs) on the project's worker model.")
     if harness == "copilot":
@@ -457,73 +442,6 @@ def render_tool_probe() -> str:
     templates/tools/."""
     return render.load("tools/probe.py")
 
-# Where a delegated role runs (CONCEPT.md section 68): the harness's own
-# sub-agent by default, a Herdr tab when the user asks for `herdr`. The tab
-# starts the harness's CLI on the role's model: `claude --agent <role>` was
-# seen to run on the agent file's model (section 64); Copilot takes the
-# file's `model:` line through `--model` (its help, 1.0.105 and 1.0.107).
-# OpenCode's TUI has no model flag (2.2.5 answers `--model` with its usage
-# text), so its tab starts plain and the prompt has that session spawn the
-# role as its sub-agent, which runs on the agent file's model and is
-# continued by session id (seen live, section 70).
-HERDR_START = {
-    "claude": ("claude", "--agent {role} --permission-mode <mode>",
-               "`--agent {role}` runs that session on the {role}'s model;\n"
-               "  `<mode>` is your own permission mode, left out when you\n"
-               "  cannot tell."),
-    "copilot": ("copilot", "--agent {role} --model <model>",
-                "`<model>` is the `model:` line of `{file}`,\n"
-                "  as written."),
-    "opencode": ("opencode", "",
-                 "OpenCode's own session in the tab only passes the prompt\n"
-                 "  on: the {role} runs as its sub-agent, on the `model:` line\n"
-                 "  of `{file}`."),
-}
-
-# What the tab is told. OpenCode's wraps the role's prompt in a spawn; to go
-# on after a report it continues that sub-agent instead of starting one.
-HERDR_PROMPT = {
-    "opencode": ("Use the subagent tool with agent {role} and this prompt, "
-                 "then print its last line: {prompt}"),
-}
-HERDR_CONTINUE = {
-    "opencode": ("Continue the same {role} sub-agent with this prompt, then "
-                 "print its last line: {prompt}"),
-}
-
-
-def herdr_prompt(harness: str, role: str, prompt: str, again=False) -> str:
-    """The text `herdr agent prompt` sends for a role's prompt."""
-    wrap = (HERDR_CONTINUE if again else HERDR_PROMPT).get(harness, "{prompt}")
-    return wrap.format(role=role, prompt=prompt)
-
-def herdr_tab(harness: str, role: str, name: str, prompt: str) -> str:
-    """The Herdr-tab bullet for a role, indented as a list item."""
-    kind, args, note = HERDR_START[harness]
-    fmt = dict(role=role, file=AGENT_FILES[harness][role])
-    return (
-        "- When the user asked for `herdr`: if Herdr runs (`HERDR_ENV` is 1\n"
-        "  and `herdr` is on PATH), it gets a tab of its own and you touch\n"
-        "  no other tab; otherwise say so in one line and use the sub-agent.\n"
-        "\n"
-        "      herdr tab create --workspace \"$HERDR_WORKSPACE_ID\" \\\n"
-        "        --cwd \"$PWD\" --label " + name + " --no-focus \\\n"
-        "        | jq -r '.result.root_pane.pane_id'\n"
-        "      herdr agent start " + name + " --kind " + kind +
-        " --pane <pane>" +
-        (" \\\n        -- " + args.format(**fmt) if args else "") + "\n"
-        "      herdr agent prompt " + name + " \"" +
-        herdr_prompt(harness, role, prompt) + "\"\n"
-        "      herdr agent wait " + name + " --timeout 540000\n"
-        "\n"
-        "  " + note.format(**fmt) + "\n"
-        "  Write every value in literally: `<pane>` is the id the first\n"
-        "  command prints, and no shell variable survives from one command\n"
-        "  to the next. Repeat the wait while it is `working`. A `blocked`\n"
-        "  tab is a question or a permission prompt: show the user, and\n"
-        "  never answer a permission prompt yourself. Leave the tab open\n"
-        "  when it is done.\n")
-
 def render_task_part(part: str, harness: str = "claude") -> str:
     """`/task`'s Create, Do, Supervise, Work or Steps body (`create`, `do`,
     `supervise`, `work`, `steps`), written to TASK_DIR. Create and Do are read by the dispatching
@@ -533,26 +451,12 @@ def render_task_part(part: str, harness: str = "claude") -> str:
     (section 77); Supervise is read by a Do session only when it hands the
     task to a worker (section 92).
 
-    Supervise varies on harness in one place, the start of a worker tab when
-    the user asks for `herdr` (section 68); the default is the harness's
-    sub-agent everywhere."""
+    The worker is the harness's sub-agent on every harness (section 106)."""
     rel = {"create": "task/create.md", "do": "task/do.md",
            "supervise": "task/supervise.md",
            "work": "task/work.md", "steps": "task/steps.md"}[part]
-    placement = (
-        "You are the supervisor in this\n"
-        "session either way; only where the worker runs varies:\n"
-        "- By default, spawn it as your harness's sub-agent with that\n"
-        "  prompt, passing no model.\n"
-        + herdr_tab(harness, "worker", "<name>", "<the prompt>") +
-        "  `<name>` is `worker-` and the task id, lowercased, at most 32\n"
-        "  characters. If a tab of that name is still open from an earlier\n"
-        "  session, continue it instead of opening another. Its report is\n"
-        "  the `Worker round` line in the task file; continue it with\n"
-        "  `herdr agent prompt <name> \"" +
-        herdr_prompt(harness, "worker",
-                     "Read work.md again, then Findings, and go on.", True) +
-        "\"`.\n")
+    placement = ("Spawn it as your harness's sub-agent with that prompt,\n"
+                 "passing no model; you stay the supervisor in this session.\n")
     worker_prompt = render.render(
         render.load(f"task/fragments/{harness}/worker-prompt.md"),
         task_dir=TASK_DIR)

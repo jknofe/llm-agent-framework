@@ -261,6 +261,9 @@ def check_budget():
                         "/task-list-all"):
             if retired in text:
                 fail("budget", f"{label}: still names retired {retired!r}")
+        # Section 106: delegation is the harness's sub-agent only.
+        if "herdr" in text.lower():
+            fail("budget", f"{label}: still names retired Herdr")
 
 
 def check_worker_files():

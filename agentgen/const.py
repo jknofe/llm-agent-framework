@@ -145,8 +145,8 @@ _SKILL_DESCRIPTIONS = {
 
 ARG_HINTS = {
     "explore": "[focus]",
-    "task": "[create|do|list|tree] <id> [title...|inline|herdr]",
+    "task": "[create|do|list|tree] <id> [title...|inline]",
     "framework-models": "[worker=<model>] [reviewer=<model>] "
                         "[updater=<model>]",
-    "framework-update": "[dry-run] [inline|herdr]",
+    "framework-update": "[dry-run] [inline]",
 }
