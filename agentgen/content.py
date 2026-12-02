@@ -347,8 +347,8 @@ def render_worker_agent(harness: str = "claude") -> str:
     was not made there. The file `work.md` stays on every harness: Copilot's
     worker, a continued worker (which re-reads it, its text being only as
     old as its start) and the supervisor's prompt for a Herdr tab read it."""
-    desc = ("Works the steps of a task for /task do, which supervises it. "
-            "Spawned by /task do and by init-agent's model check only.")
+    desc = ("Works /task do tasks and delegated direct briefs (investigations, "
+            "log triage, single-shot changes/PRs) on the project's worker model.")
     if harness == "copilot":
         body = render.fill("agents/worker-pointer.md", task_dir=TASK_DIR)
     else:
