@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-12-01, v14.8.** The framework rests on four premises, stated in
+**State: 2026-12-02, v15.0.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -289,13 +289,19 @@ Rules that came from failures, not from theory:
 - `/task do` records a failing test as pre-existing only after it fails on
   a clean checkout and the test has been read. Later sessions act on notes;
   a wrong note is carried as faithfully as a right one.
-- Neither command ever starts on its own. The default path is direct: read,
-  do the task as the smallest complete change (reuse what the code, the
-  standard library or an installed dependency has; no option, abstraction
-  or dependency nobody asked for; every caller the change breaks fixed and
-  the tests rule 2 asks for written),
-  run the covering tests if code changed, note what is durable, commit
-  `.ai` (section 97).
+- Neither command ever starts on its own. The default path is direct,
+  split by context weight (section 105): small reads or edits (1-2 files,
+  short output) run in session; work that would flood the session's context
+  (CI logs, artifacts, investigations) or a clear multi-step fix, test, or
+  PR loop delegates to the `worker` sub-agent (never the built-in general
+  agent; pass no model) with a concrete, self-contained brief and no `/task`
+  ceremony (if unsure of the fix, a read-only investigation brief runs
+  first, then a concrete fix brief). Either way: make the smallest complete
+  change (reuse what the code, the standard library or an installed
+  dependency has; no option, abstraction or dependency nobody asked for;
+  every caller the change breaks fixed and the tests rule 2 asks for), run
+  the covering tests if code changed, note what is durable, commit `.ai`
+  (sections 97 and 104).
 
 `status:` in the task frontmatter (`planned|in-progress|blocked|done`) is the
 index across parallel task directories. `.ai/.current` is the resume
@@ -371,12 +377,12 @@ default, a Herdr tab only when asked.
 
 ## Property 4: bounded own footprint
 
-- `AGENTS.md` before the generated section: 612 words on claude, 610 on
-  opencode, 728 on copilot, where the balance is that harness's own CLI note.
-  `check_templates` fails above 730 (650 until 12.10, raised for the test
-  rule of section 72, which saves more tokens than it costs; 700 until 14.2,
-  raised for the smallest-change rule of section 97). The number is
-  a tripwire against
+- `AGENTS.md` before the generated section: 681 words on claude, 679 on
+  opencode, 797 on copilot, where the balance is that harness's own CLI note.
+  `check_templates` fails above 800 (650 until 12.10, raised for the test
+  rule of section 72; 700 until 14.2, raised for the smallest-change rule of
+  section 97; 730 until 15.0, raised for the delegated direct-brief rule of
+  section 105). The number is a tripwire against
   drift back toward a digest, not a target: a rule stated clearly beats
   one squeezed to fit.
 - The generated block: cap ~300 tokens.
@@ -624,6 +630,13 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v15.0 (2026-12-02, delegated direct work on a dual-mode worker, section 105.
+Adds a middle lane between in-session direct work and `/task`: `AGENTS.md`
+routes context-heavy investigations and clear multi-step fixes/PRs directly to
+the `worker` sub-agent with a self-contained brief and zero `/task` ceremony,
+while `worker` supports both direct-brief mode and `/task do` mode with no new
+agent file. Tagged 14.7 as `delta` before this release line.)
 
 v14.8 (2026-12-01, `ai_repo_clean.py` heals a missing `.ai` repository,
 section 104. A scaffold whose `git init .ai` failed left the turn-end hook
@@ -7452,3 +7465,56 @@ and `git -C .ai commit -m "init: track .ai"` (path-scoped, never `add -A`).
 If `.ai/` is absent or `git init` fails, pass as before. One script, so all
 three harnesses get it. `tests/test_ai_repo_clean.py` pins absent, clean,
 dirty, retry and self-heal.
+
+## 105. Delegated direct work on a dual-mode worker (2026-12-02, v15.0)
+
+**Source.** Analysis of two non-`/task` runs in the owner's live
+`cleaning-oc-elephant` session (OpenCode 2.4.2): an Artifactory/ELF
+investigation (`53.3 s`, 5 turns, 10 tools, `$0.178`) and an x86-64 ELF filter
+bugfix + tests + PR + CI wait + ntfy (`132.0 s`, 15 turns, 19 tools, `$0.284`),
+both dispatched with complete self-contained briefs (2.1k–2.8k chars) from a
+warm Elephant session, with zero `/task` ceremony and one durable note update
+afterwards. Both ran on OpenCode's built-in `general` sub-agent (inheriting
+`gemini-4-neon#medium`) because the framework had no middle lane between
+in-session direct edits and full `/task create` + `/task do`.
+
+**Live A/B** (2026-12-02, OpenCode 2.4.2, paired investigation brief and
+bugfix+test+commit brief, `gemini-4-neon#medium` parent; comparing dual-mode
+`worker` on `gemini-4-hydrogen`, a separate ~120-word `runner` agent on
+`gemini-4-hydrogen`, and built-in `general` on `gemini-4-neon`):
+
+| Arm | Task | Model | Time | Turns/Tools | Total Input | Cost | `/task` bleed |
+|---|---|---|---|---|---|---|---|
+| A: dual-mode `worker` | inv | `gemini-4-hydrogen` | 5.5 s | 2 / 3 | 27,696 | $0.0133 | none |
+| B: lean `runner` | inv | `gemini-4-hydrogen` | 6.5 s | 2 / 3 | 23,360 | $0.0133 | none |
+| C: built-in `general` | inv | `gemini-4-neon` | 12.3 s | 2 / 3 | 24,294 | $0.0296 | none |
+| A: dual-mode `worker` | fix | `gemini-4-hydrogen` | 14.8 s | 5 / 8 | 72,419 | $0.0304 | none |
+| B: lean `runner` | fix | `gemini-4-hydrogen` | 13.8 s | 5 / 8 | 61,949 | $0.0309 | none |
+| C: built-in `general` | fix | `gemini-4-neon` | 27.0 s | 5 / 8 | 64,172 | $0.0677 | none |
+
+Running direct briefs on the project's cheaper `worker` model (`hydrogen`) was
+~2x faster and ~2.2x cheaper than built-in `general` (`neon`) with identical
+turns and correctness. Dual-mode `worker` matched a separate lean agent on
+cost and speed with zero `/task` rule bleed (`tasks.py`, `work.md`, `steps.md`,
+`.ai/`, `Worker round`) and adds no new agent file or `--models` slot.
+
+**Change.**
+
+- `templates/agents/worker-preamble.md` and `worker-pointer.md`: three-way
+  dispatch — `init-agent`'s model check, direct brief (prompt does not start
+  with `You are the worker for task <id>.`: skip `work.md`, `steps.md`,
+  `tasks.py` and `.ai/`, execute directly, run covering checks and spawn
+  `reviewer` only if diff `>= ~30` lines, non-mechanical and review is not
+  waived, keep feature-branch and no-co-author rules), and `/task do` mode.
+- `agentgen/content.py`: `worker` description advertises both `/task do` and
+  delegated direct briefs.
+- `templates/instructions/agents.md`: Right-sizing routes small reads/edits
+  (1-2 files, short output) directly in session, and automatically delegates
+  context-flooding work (CI logs, artifacts, investigations) or clear
+  multi-step fix/test/PR loops to `worker` (never built-in `general`, no
+  model override) with a self-contained brief — using a read-only
+  investigation brief first when unsure of the fix. `/task` stays opt-in.
+  The `AGENTS.md` tripwire in `tests/check_templates.py` moves from 730 to
+  800 words (Copilot renders at 797).
+- `tests/test_worker_contract.py` pins direct-brief mode and `AGENTS.md`
+  routing across all three harnesses.
