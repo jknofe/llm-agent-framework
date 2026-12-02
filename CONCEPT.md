@@ -585,7 +585,7 @@ to that commit.
 | `seq-sonnet5-medium-2026-09-14` | Three tasks, two arms, three reps, hidden tests | Marginal cost of tasks 2+3: +74%, +160%, +136%. Amortization failed 0 of 3. One correctness loss from a spec criterion naming a single test. Made spec and build opt-in (v6.1). |
 | `v7-vs-6.1-sonnet5-medium-2026-09-14` | 7.0 against 6.1, framework arm and context-only arm | All four PASS, identical packages. 7.0 was 7% cheaper on one arm and 11% dearer on the other: noise. The useful number: the spec chain costs 2.1x to 2.5x the direct path. |
 | `constraint-sonnet5-medium-2026-09-14` | Does a stated non-derivable rule survive three sessions? 21 sessions, hidden constraint test | 18 of 18 gates passed. Constraint held F 6/6, B 5/6: no support under the pre-stated rule. The round cannot decide, because task N's output became task N+1's local precedent. `/explore` with a human answering landed the rule verbatim 3 of 3. |
-| `egm-live-opus5.5-2026-11-01` | `/task do` with a supervised cheaper worker (section 50), two tasks, n=1 each | Both done. Herdr worker (sonnet) ran in its own tab; a trust dialog forced the sub-agent fallback (haiku) once. Supervisor caught one wrong citation. No cost claim: no inline twin. |
+| `egm-live-opus5.5-2026-11-01` | `/task do` with a supervised cheaper worker (section 50), two tasks, n=1 each | Both done. The tab worker (sonnet) ran in its own tab; a trust dialog forced the sub-agent fallback (haiku) once. Supervisor caught one wrong citation. No cost claim: no inline twin. |
 | `parallel-satty-opus5.5-2026-11-01` | Two `/task` sessions side by side in one tree, create then do (section 51) | Both pairs ran at once. Commits path-scoped, a `CLAIMED` refusal stopped a real collision, first live second round. One done, one blocked. |
 | `harness-sh-2026-11-08` (retired at `6bd2e92`, `tests/harness-benchmark.md`) | Claude Code vs OpenCode, Sonnet supervisor, Haiku worker, Sonnet reviewer, 3 runs each on satty, framework default effort | 18/18 tasks and decisions on both. OpenCode about $1.30 per run against $2.22 and 475 to 495 s against 564 to 905 s, no overlap. Found the small-task rule being read as "docs are small"; Do now counts editing steps (section 56). |
 | `harness-sh-equal-effort-2026-11-08` | The same with every role at `medium`, verified per role | 18/18 tasks, 17/18 decisions on both. OpenCode $1.23 against $2.18, no overlap; time by median only (563 against 586 s, ranges overlap). The difference is input: Claude Code re-reads twice the context. OpenCode's tool calls ran natively behind its Claude Agent provider, so this is Claude Code's CLI against the Claude engine inside OpenCode. Next: the top-tier profile. |
@@ -622,8 +622,8 @@ removed in its own heading: **23** (Worker sub-agents), revived under its
 own conditions by section 50 for `/task do` only; read 23 for the evidence,
 50, 52 and 53 for what is in force. Retired by section
 43: **30** (Hermes as a third harness), and the Hermes parts of 32, 34, 35
-and 39. Retired by section 52: the Herdr worker, `delegate.py` and its
-model table in **50**, and the Herdr worker tabs of **51**.
+and 39. Retired by section 52: the tab worker, `delegate.py` and its
+model table in **50**, and the worker tabs of **51**.
 
 Everything else still describes current behavior, and sections 36 to 39
 are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
@@ -638,7 +638,7 @@ routes context-heavy investigations and clear multi-step fixes/PRs directly to
 the `worker` sub-agent with a self-contained brief and zero `/task` ceremony,
 while `worker` supports both direct-brief mode and `/task do` mode with no new
 agent file. Tagged 14.7 as `delta` before this release line. The
-Herdr-tab path for `/task do` and `/framework-update` is retired: delegation
+terminal-tab path for `/task do` and `/framework-update` is retired: delegation
 is the harness's sub-agent only, section 106.)
 
 v14.8 (2026-12-01, `ai_repo_clean.py` heals a missing `.ai` repository,
@@ -804,7 +804,7 @@ check reaches worker and updater; an update makes one `.ai` commit and
 writes no note, and step 0 checks both.)
 
 v12.8 (2026-11-11, review fixes for 12.2 to 12.7, section 70. OpenCode's
-Herdr tab starts plain and spawns the role as a sub-agent; the update
+terminal tab starts plain and spawns the role as a sub-agent; the update
 check diffs merged files against the backup; the reviewer follows a
 finding into `evidence.md`; the long-line flag spares `Supervisor round`
 lines and done tasks; `gh run watch` is on the allowlist; the runbook
@@ -816,14 +816,14 @@ in `.ai/tasks/<id>/evidence.md`; "verbatim" only for the one full run;
 `tasks.py` flags Findings lines over 300 characters. The update deletes
 its old backup by literal path.)
 
-v12.6 (2026-11-11, Herdr only when asked, on every harness, section 68.
+v12.6 (2026-11-11, Terminal tabs only when asked, on every harness, section 68.
 The `/task do` worker and the `/framework-update` updater are the
 harness's sub-agent by default on Claude Code, Copilot and OpenCode; with
-`herdr` in the call they get a Herdr tab, started per harness on the
+the tab argument in the call they get a terminal tab, started per harness on the
 role's model.)
 
 v12.5 (2026-11-11, the session supervises, the worker runs in a sub-agent
-or a Herdr tab, section 67. On Claude Code inside Herdr the `/task do`
+or a terminal tab, section 67. On Claude Code inside a terminal multiplexer the `/task do`
 worker gets a tab of its own (`claude --agent worker`); elsewhere a
 sub-agent. `/task do` no longer asks for a fresh session.)
 
@@ -842,7 +842,7 @@ user still chooses; the /task do gate never lists.)
 
 v12.2 (2026-11-11, the update runs on a small model, section 64.
 `/framework-update` hands the merge to a new `updater` sub-agent whose model
-the project sets with `init-agent --models --updater`, in a Herdr tab of its
+the project sets with `init-agent --models --updater`, in a terminal tab of its
 own on Claude Code, and checks the result from the files. No updater model,
 or `inline`: the update runs in the session as before.)
 
@@ -903,12 +903,12 @@ harness can, trusts CI and recorded evidence, and no longer works steps
 of small tasks itself. Runbook: TC-D6 rewritten, TC-D3 adjusted.)
 
 v11.2 (2026-11-03, the worker is the harness's own sub-agent, section 52.
-`delegate.py` and every Herdr path of `/task do` are gone: the supervisor
+`delegate.py` and every tab path of `/task do` are gone: the supervisor
 spawns a fresh general-purpose sub-agent on a cheaper model where the
 harness lets it pick one, inline when asked, for two or fewer open steps,
 or when no sub-agent can be spawned. Supervision is unchanged. Removed:
-`delegate.py`, `tests/test_delegate.py`, the `delegate.py` and `herdr
-agent` permissions, `LLM_AGENT_WORKER_MODEL`. Runbook: TC-D6, TC-D7
+`delegate.py`, `tests/test_delegate.py`, the `delegate.py` and multiplexer `agent`
+permissions, `LLM_AGENT_WORKER_MODEL`. Runbook: TC-D6, TC-D7
 rewritten.)
 
 v11.1 (2026-11-01, parallel tasks in one working tree, section 51.
@@ -925,8 +925,8 @@ missing toolchain is `needs-user`, not `stuck`. Runbook: TC-D3.)
 v11.0 (2026-11-01, `/task do` on a supervised cheaper-tier worker, section
 50, after Google's Elephant-Goldfish Model. The `/task do` session
 supervises; a fresh worker on a cheaper model works steps 2 to 5 from
-`.ai/agent/task/work.md`, in a Herdr tab when the session runs inside
-Herdr, as a harness sub-agent otherwise. `delegate.py plan|launch|close`
+`.ai/agent/task/work.md`, in a terminal tab when the session runs inside
+the terminal multiplexer, as a harness sub-agent otherwise. `delegate.py plan|launch|close`
 decides the mode and model; `inline` keeps the old path. `tasks.py tick`
 ticks named criteria and steps, no "all". New framework
 files: `delegate.py`, `task/work.md`. Test: `tests/test_delegate.py`;
@@ -3823,7 +3823,7 @@ for two reasons and named the conditions for a revival. Each is met or
 stated:
 
 1. Harness leakage. The 5.12 prose named a claude-only agent. 11.0 names
-   no agent definition: a Herdr tab runs either harness's own CLI, and a
+   no agent definition: a terminal tab runs either harness's own CLI, and a
    "fresh general-purpose sub-agent" exists on both; where none can be
    spawned the supervisor works inline. `delegate.py` reads the harness
    from the stamp, so the worker always runs under the scaffold's own
@@ -3842,9 +3842,9 @@ go stale; copilot gets `auto` because its model ids churn, and since
 `auto` cannot be shown to be cheaper, a copilot supervisor works inline
 unless the user sets the variable.
 
-**Why Herdr first.** Inside Herdr the worker gets its own tab, so the user
+**Why a terminal tab first.** Inside a terminal multiplexer the worker gets its own tab, so the user
 sees it work and can step in. A permission prompt in that tab is the
-user's to answer, and a sub-agent has no such surface. Herdr's lifecycle
+user's to answer, and a sub-agent has no such surface. The multiplexer's lifecycle
 states (`working`, `blocked`, `done`) give the supervisor a wait that does
 not poll. `delegate.py launch` confirms the prompt started a turn
 (`agent prompt --wait` with a short timeout: a stall or a dialog fails),
@@ -3852,7 +3852,7 @@ because the runbook had recorded a prompt that was never submitted. On
 any failure it captures the worker's screen, closes the tab it opened,
 and the supervisor falls back to a sub-agent. Each round starts a fresh
 worker in a new tab: the first cut re-prompted a worker still alive from
-the round before, which kept its context and made Herdr rounds differ from
+the round before, which kept its context and made tab rounds differ from
 sub-agent rounds. A correction must then stand on its own in the file.
 
 **Folder trust.** The worker runs in the project folder, so it needs the
@@ -3877,7 +3877,7 @@ full suite itself (the 2026-07-04 asymmetry rule of section 23).
 **Live test, 2026-11-01** (claude, Opus 5.5 supervisor via `claude -p`,
 a scratch Python repo, both tasks written by hand in Create's format):
 
-- `add-median`, a 3-step `change`: plan said `herdr`/`haiku`. The worker
+- `add-median`, a 3-step `change`: plan said `tab`/`haiku`. The worker
   tab stopped at the harness's folder-trust dialog (fresh scratch folder),
   `agent start` returned `agent_not_ready`, and the supervisor fell back
   to a haiku general-purpose sub-agent as the rules say. One round,
@@ -3887,8 +3887,7 @@ a scratch Python repo, both tasks written by hand in Create's format):
   also exposed two bugs, both since fixed: the first `launch` left the tab
   open, and its wait timeout (30 min) exceeded a shell call.
 - `top-words-order`, a 4-hypothesis `bug`, after the user trusted the
-  folder: `herdr`/`sonnet`, `LAUNCHED` in its own tab, one `herdr agent
-  wait` (Bash timeout 570 s), state `done`, tab closed. The supervisor
+  folder: `tab`/`sonnet`, `LAUNCHED` in its own tab, one the multiplexer's `agent wait` (Bash timeout 570 s), state `done`, tab closed. The supervisor
   reran the suite, proved fail-before and pass-after itself by stashing
   only the fix, and caught a worker citation off by two lines, which it
   corrected in Findings. The review ran inline (9-line diff). Supervisor:
@@ -3906,7 +3905,7 @@ rather than its edit tool, against `do.md`'s rule. That is not new to
 11.0 and is left for a separate change.
 
 **Fixes from the satty run, same day.** A runbook run on satty
-(`f578432`, Opus 5.5 supervisor, sonnet workers in Herdr tabs) passed
+(`f578432`, Opus 5.5 supervisor, sonnet workers in terminal tabs) passed
 TC-D2, TC-D6 and TC-D3: one change done with the `reviewer` sub-agent
 finding four defects the supervisor's round check had missed, one change
 `blocked` on the missing toolchain after the worker reported `stuck`. It
@@ -3919,14 +3918,14 @@ showed three faults, fixed here:
   done|steps <n>...` now ticks named items only, prints each with its text,
   and has no "all"; `do.md` and `work.md` route every tick through it, the
   worker only `steps`.
-- In the runbook's Herdr driving, `enter` on a question form's "Type
+- In the runbook's multiplexer driving, `enter` on a question form's "Type
   something" closes the form unanswered; the appendix says how to answer.
 
 **Files.** `templates/tools/delegate.py` (`plan`, `launch`, `close`),
 `templates/task/work.md` (the worker's body), the supervision block in
 `templates/task/do.md` between steps 1 and 2, `inline` in the `/task`
 dispatcher, permissions for `delegate.py plan` and the read-only
-`herdr agent wait|get|read`. Tests: `tests/test_delegate.py`; runbook
+the multiplexer's `agent wait|get|read`. Tests: `tests/test_delegate.py`; runbook
 TC-D6 and TC-D7.
 
 ## 51. Parallel tasks in one working tree (2026-11-01, v11.1)
@@ -3946,7 +3945,7 @@ project unsafe:
 
 **Why not git worktrees.** A worktree per task is the physical answer and
 was considered first. It fails three ways today. A new worktree path is
-a folder the harness has never trusted, so a Herdr worker started there
+a folder the harness has never trusted, so a tab worker started there
 stops at the trust dialog (section 50), and parallel work would lose the
 worker tab. The scaffold's entry files (`.claude/`, `AGENTS.md`) are often
 untracked in the host repo, so a fresh worktree has no skills, hooks or
@@ -3979,7 +3978,7 @@ task claimed is recorded in Findings and rerun later, not fixed.
 `notes.md` is shared and appended by both. Claims are cooperative: an
 agent that edits without claiming is not stopped by a hook.
 
-**Live test, 2026-11-01** (satty `f578432`, one Herdr workspace, two
+**Live test, 2026-11-01** (satty `f578432`, one terminal-multiplexer workspace, two
 Opus 5.5 supervisors side by side, sonnet workers):
 - Both Creates ran at once: two `.ai` commits, each holding only its own
   task file (plus `notes.md` for the one that changed it).
@@ -4026,8 +4025,8 @@ Runbook: TC-P1.
 
 **Source.** The owner's call after 11.1: `/task do` should use what the
 coding agent does on its own, a sub-agent, and carry no steering for where
-the worker runs. A Herdr tab stays possible when the user asks for it,
-through the agent's own Herdr knowledge, not through the framework.
+the worker runs. A terminal tab stays possible when the user asks for it,
+through the agent's own knowledge of the multiplexer, not through the framework.
 
 **Change.**
 
@@ -4043,11 +4042,10 @@ through the agent's own Herdr knowledge, not through the framework.
   Inline when the user says `inline`, when two or fewer steps are open in
   the first round, or when no sub-agent can be spawned, which also covers
   a worker that would delegate again.
-- Every Herdr paragraph of Do goes: launch, the 9-minute wait, a
+- Every tab paragraph of Do goes: launch, the 9-minute wait, a
   `blocked` dialog in the worker tab, keeping the tab open for the user,
   closing it. The `Delegation:` line loses its mode and kind.
-- The permission allowlist loses `delegate.py plan` and `herdr agent
-  wait|get|read`.
+- The permission allowlist loses `delegate.py plan` and the multiplexer's `agent wait|get|read`.
 
 **Kept.** The supervisor and everything section 50 built around it: the
 task file as the whole brief, `work.md` as the worker's contract, the
@@ -4078,7 +4076,7 @@ Create's format):
 - TC-D6, `/task do add-median-mode`: "Four steps open in round 1, so I'm
   delegating to a worker sub-agent on Sonnet", then one general-purpose
   sub-agent, `model: sonnet`, the fixed one-line prompt. No `delegate.py`,
-  no `herdr` call. The worker ticked steps only and committed `worker
+  no multiplexer call. The worker ticked steps only and committed `worker
   round 1`; the supervisor read the diff, reran tests and lint itself,
   wrote `Supervisor check: round 1 accepted`, sent the 50-line diff to
   the `reviewer`, ticked each criterion with `tick`, and `finish done`
@@ -4089,13 +4087,13 @@ Create's format):
 
 Tests: `check_templates` (no orphan, permissions render), the delegate
 test file removed. Runbook: TC-D6 (worker sub-agent, no `delegate.py`, no
-`herdr` call) and TC-D7 (`inline`) rewritten; TC-D3 loses the tab check;
+multiplexer call) and TC-D7 (`inline`) rewritten; TC-D3 loses the tab check;
 TC-P1 counts worker sub-agents instead of tabs.
 
 ## 53. The worker does the whole job (2026-11-03, v11.3)
 
 **Source.** The first 11.2 run on a real task (DART 1196, Opus 5.5
-supervisor, Sonnet 5.5 worker, in Herdr). The worker did the code and
+supervisor, Sonnet 5.5 worker, in a terminal multiplexer). The worker did the code and
 tests of steps 1 to 4 on Sonnet: 28 turns, 14.6k output tokens. Then it
 reported `needs-user`, because `work.md` barred it from committing and
 pushing, and steps 5 to 8 were a branch, a commit, a pull request, a CI
@@ -4362,7 +4360,7 @@ the user configures `general` otherwise: the same-tier case Part I already
 names. A difference in the other direction: the plugin's tool hook also fires
 inside sub-agents.
 
-**Live test, 2026-11-07** (OpenCode 2.2.5 in a Herdr pane, Sonnet 5.5, a
+**Live test, 2026-11-07** (OpenCode 2.2.5 in a terminal-multiplexer pane, Sonnet 5.5, a
 scratch stdlib-Python repo, judged from the files, the `.ai` log and the
 screen):
 
@@ -4841,7 +4839,7 @@ transcript); no live run yet.
 
 **Source.** On 2026-11-11 the owner had six projects updated from 10.6, 11.5
 and 12.0 to 12.1, each by a Claude Code session on Haiku 5.5 in its own
-Herdr tab, and asked whether Haiku is enough. Judged against a pristine
+terminal tab, and asked whether Haiku is enough. Judged against a pristine
 12.1 render per project, all six merges were right: the project sections,
 the `model:` lines, a user's `data/` deny rules and user skills kept, the
 retired `agent-models` gone, one `update:` commit each, a few minutes per
@@ -4849,7 +4847,7 @@ project. Two faults: one session stopped for "Reply go to run the plan",
 which the skill does not ask for, and two wrote `rm -rf` on a variable or a
 command substitution, which Claude Code's safety prompt held until it denied
 it. The owner then asked for the update to run that way by default, in a
-sub-agent or a Herdr tab, on a small model, adapted to the harness.
+sub-agent or a terminal tab, on a small model, adapted to the harness.
 
 **Decisions, the owner's.** A new `updater` role with its own `model:` line,
 not the worker's; the session waits for the updater and checks its result;
@@ -4886,7 +4884,7 @@ harness before saving it.
   the result from the files: new version, every listed file present, every
   dropped file gone, the `update:` commit and a clean `.ai`, the `model:`
   lines and the GENERATED section still there.
-- Hand-off per harness. Claude Code in Herdr: a new tab labelled `update`,
+- Hand-off per harness. Claude Code in a terminal multiplexer: a new tab labelled `update`,
   `claude --agent updater --permission-mode <this session's>`, the command
   `/framework-update inline`, a wait repeated in 9-minute steps (one Bash
   call may run 10), values written literally since no shell variable
@@ -4908,12 +4906,12 @@ with `--agent` runs on the agent file's model, no model name passed.
 run: the headless call needs `--allow-all-tools`, which the auto-mode
 classifier of this session refused. OpenCode is not installed on this
 machine. Both use the sub-agent, whose `model:` line they honor (sections 56
-and 60), and get no Herdr tab until their session start is checked.
+and 60), and get no terminal tab until their session start is checked.
 
 **This reverses part of section 52** for the update only: there the
-framework stopped steering Herdr for the `/task do` worker. The update is
+framework stopped steering a terminal tab for the `/task do` worker. The update is
 one bounded job the user wants to watch and review in place, and the
-evidence of this section is a Herdr run.
+evidence of this section is a tab run.
 
 **What this risks.** A small model merges the framework files; the check in
 step 0 catches a missing or stale file, a lost `model:` line and a lost
@@ -4926,11 +4924,11 @@ and reviewer `sonnet`, updater `haiku` set with `init-agent --models
 --updater haiku`, whose sub-agent test passed on `claude-haiku-5-5`; parent
 session Sonnet 5.5 in auto mode):
 
-- Run 1, in Herdr: the parent went inline, saying no updater model was set.
+- Run 1, in a terminal multiplexer: the parent went inline, saying no updater model was set.
   The staging had put the 12.1 `tasks.py` beside the 12.2 skill, and step 0
   then read the gate, which printed no `updater:` line. That is TC-U1's
   behaviour, for the wrong reason; step 0 now reads the agent file.
-- Run 2, in Herdr, after the fix: a new tab labelled `update` opened, its
+- Run 2, in a terminal multiplexer, after the fix: a new tab labelled `update` opened, its
   session the `updater` agent on Claude Haiku 5.5 in auto mode (the parent
   passed its own mode), and received `/framework-update inline`. No other
   tab got input. Haiku ended with `UPDATE DONE: 12.1 -> 12.2`, without a
@@ -4938,7 +4936,7 @@ session Sonnet 5.5 in auto mode):
   stamp, the file list, the `.ai` commit, the three `model:` lines and the
   GENERATED section from the files, changed nothing itself, left the tab
   open, and flagged that the framework checkout had uncommitted edits.
-- Run 3, outside Herdr (`claude -p` with the Herdr variables removed): an
+- Run 3, outside the multiplexer (`claude -p` with the multiplexer's variables removed): an
   `updater` sub-agent, no tab. `modelUsage`: Haiku 25.8k output tokens
   ($0.03), the Sonnet parent 1.7k ($0.10, most of it its context). The
   same checks, `update: framework 12.1 -> 12.2`, `.ai` clean.
@@ -5074,11 +5072,11 @@ task on dart or cleaning is the live check, against the counts above.
 
 **Source.** On 2026-11-11 a DART session that had planned task 1114a ended
 "Start (preferably in a fresh session, since this one is very long): /task
-do 1114a-catalog-length-size". The owner opened a new Herdr tab, typed it
+do 1114a-catalog-length-size". The owner opened a new terminal tab, typed it
 there, and found that tab acting as a second supervisor with a hidden
 worker sub-agent. The owner's model: the main session is the supervisor,
 the elephant with the memory; the only difference is whether the worker,
-the goldfish, runs as the harness's sub-agent or in a Herdr tab.
+the goldfish, runs as the harness's sub-agent or in a terminal tab.
 
 **Why the advice existed.** AGENTS.md rule 4 and the end of `/task create`
 said to run `/task do` in a fresh session, because instruction adherence
@@ -5089,11 +5087,10 @@ supervises; the advice now split one supervisor into two.
 **Change.**
 
 - `do.md` is rendered per harness in one place, where the worker runs. On
-  Claude Code inside Herdr (`HERDR_ENV=1`, `herdr` on PATH): a new tab
+  Claude Code inside a terminal multiplexer (its environment variable set and its CLI on PATH): a new tab
   `worker-<id>` (lowercased, at most 32 characters), `claude --agent
-  worker --permission-mode <the supervisor's>`, the fixed prompt, `herdr
-  agent wait` repeated in 9-minute steps, the report read from the task
-  file, the same tab continued with `herdr agent prompt` for the next
+  worker --permission-mode <the supervisor's>`, the fixed prompt, the multiplexer's `agent wait` repeated in 9-minute steps, the report read from the task
+  file, the same tab continued with the multiplexer's `agent prompt` for the next
   round, a still-open tab of that name continued rather than doubled, a
   `blocked` tab shown to the user (a permission prompt is never answered
   by the supervisor), the tab left open at the end. Elsewhere, and on
@@ -5117,43 +5114,43 @@ reviews and decisions, and the task file still carries everything a later
 session needs. A worker tab outlives a closed supervisor session, which
 lets the next session continue it.
 
-**Live test, 2026-11-11 (TC-D10)** (Claude Code 2.1.311 inside Herdr, a
+**Live test, 2026-11-11 (TC-D10)** (Claude Code 2.1.311 inside a terminal multiplexer, a
 scratch stdlib-Python project at 12.5, supervisor Sonnet 5.5 in the
 session that had run the earlier tests, `worker.md` set to `haiku` after
 that session started, a 4-step `change` with 3 host-editing steps):
 `/task do calc-ops` gave no fresh-session advice and spawned no sub-agent
-(zero `Agent` calls). It opened tab `worker-calc-ops`, `herdr agent start
-... -- --agent worker`, the fixed prompt, `herdr agent wait`; the tab's
+(zero `Agent` calls). It opened tab `worker-calc-ops`, the multiplexer's `agent start
+... -- --agent worker`, the fixed prompt, the multiplexer's `agent wait`; the tab's
 status line read Claude Haiku 5.5, so the new session took the model from
 the file the supervisor's own session had read before the change. One
 round, `Worker round 1: done` with `Ran 3 tests ... OK`, an inline review
 of the 8-line diff, `Delegation: haiku, 1 report(s), done`, `finish done`;
 the tab stayed open. It left out `--permission-mode`, as the rule allows
 when the mode is unknown. Not run: a multi-round task continued through
-`herdr agent prompt`, and the outside-Herdr path after this change.
+the multiplexer's `agent prompt`, and the outside-tab path after this change.
 
-## 68. Herdr only when asked, on every harness (2026-11-11, v12.6)
+## 68. Terminal tabs only when asked, on every harness (2026-11-11, v12.6)
 
 **Source.** The owner on 12.2 and 12.5: the default is the harness's own
-sub-agent flow, as long as the `/task do` call does not ask for Herdr, and
+sub-agent flow, as long as the `/task do` call does not ask for a terminal tab, and
 it works the same way on Copilot, OpenCode and Claude Code. 12.2 and 12.5
-had put the role in a Herdr tab whenever Herdr ran, and on Claude Code
+had put the role in a terminal tab whenever the multiplexer ran, and on Claude Code
 only.
 
 **Change.**
 
 - Default on every harness: the worker of `/task do` and the updater of
   `/framework-update` are the harness's sub-agent, no model passed.
-- `/task do <id> herdr` and `/framework-update herdr`: the role gets a
-  Herdr tab of its own when Herdr runs; without Herdr the session says so
+- `/task do <id>` with the tab argument and `/framework-update` with the tab argument: the role gets a
+  terminal tab of its own when the multiplexer runs; without the multiplexer the session says so
   and uses the sub-agent. The tab starts the harness's CLI on the role's
-  model, one line per harness, from one helper (`content.herdr_tab`):
+  model, one line per harness, from one helper (a tab helper in `content`):
   Claude Code `claude --agent <role> --permission-mode <mode>`; Copilot
   `copilot --agent <role> --model <the file's model: line>`; OpenCode
   `opencode --model <the file's model: line>`, the prompt carrying the
   contract. The rest (name, literal values, repeated wait, `blocked` to the
   user, the tab left open, a still-open worker tab continued) is shared.
-- The `/task` dispatcher passes `herdr` like `inline`; the argument hints
+- The `/task` dispatcher passes the tab argument like `inline`; the argument hints
   and the update body's argument line name it.
 
 **Basis.** Claude Code's `--agent` was seen to run the session on the
@@ -5166,12 +5163,12 @@ there for the role, because whether OpenCode starts a `mode: subagent`
 agent as the session's agent is unverified; `--model` with the file's line
 keeps section 59's rule that the file is the only source.
 
-**Live, 2026-11-11 (TC-D10, plain call, Claude Code inside Herdr).** A
-Sonnet supervisor ran `/task do calc-ops2` without `herdr`: one `worker`
-sub-agent (on `haiku` from `worker.md`), no herdr command, no tab, no
+**Live, 2026-11-11 (TC-D10, plain call, Claude Code inside a terminal multiplexer).** A
+Sonnet supervisor ran `/task do calc-ops2` without the tab argument: one `worker`
+sub-agent (on `haiku` from `worker.md`), no multiplexer command, no tab, no
 fresh-session advice; `Worker round 1: review`, `Supervisor check: round 1
-accepted`, an inline review, `finish done`, 5 tests OK. The `herdr` path on
-Claude Code is the one section 67 ran. Not run: the `herdr` path on Copilot
+accepted`, an inline review, `finish done`, 5 tests OK. The tab-argument path on
+Claude Code is the one section 67 ran. Not run: the tab-argument path on Copilot
 and OpenCode, whose start lines are unverified live.
 
 ## 69. A finding is a claim and a pointer (2026-11-11, v12.7)
@@ -5218,13 +5215,12 @@ its rules at start and keeps them; its next task is the live check, with
 **Source.** A review of the 12.x line (sections 60 to 69) before it goes to
 the default branch. Six findings, each fixed here.
 
-**1. OpenCode's Herdr tab could not start.** Section 68 rendered `herdr
-agent start <name> --kind opencode --pane <pane> -- --model <model>` and
+**1. OpenCode's terminal tab could not start.** Section 68 rendered the multiplexer's `agent start <name> --kind opencode --pane <pane> -- --model <model>` and
 called the line unverified, OpenCode "not installed here". It is installed
 (`~/.opencode/bin`, not on PATH), and its TUI has no model flag: OpenCode
 2.2.5 answers `opencode --model claude-agent/haiku` with its usage text
-and does not start; only `opencode run` takes `--model`. So `/task do <id>
-herdr` and `/framework-update herdr` failed on OpenCode.
+and does not start; only `opencode run` takes `--model`. So `/task do <id>` and `/framework-update` with the tab argument
+failed on OpenCode.
 
 Now the tab starts plain `opencode` and its prompt has that session spawn
 the role as its sub-agent: `Use the subagent tool with agent <role> and
@@ -5235,14 +5231,14 @@ with this prompt, ...`. The updater's prompt in that tab is `Run the
 framework update inline.`, since a sub-agent's prompt cannot be a slash
 command.
 
-**Seen, 2026-11-11 (OpenCode 2.2.5 inside Herdr, a scratch opencode
-scaffold, worker `claude-agent/haiku`).** `herdr tab create`, `herdr agent
-start worker-oc8 --kind opencode --pane <pane>` and the spawn prompt: the
+**Seen, 2026-11-11 (OpenCode 2.2.5 inside a terminal multiplexer, a scratch opencode
+scaffold, worker `claude-agent/haiku`).** The multiplexer's `tab create`, the multiplexer's `agent start worker-oc8 --kind opencode --pane <pane>` and the spawn prompt: the
 worker replied, and its exported session shows `claude-agent/haiku`,
 variant `default`, under a Sonnet session in the tab. A second prompt to
 continue the same worker carried the first one's `sessionID` in the
 `subagent` call and ran on the same model. Not run: a whole `/task do
-<id> herdr` or `/framework-update herdr` on OpenCode, and Copilot's tab.
+<id>` or `/framework-update` with the tab argument on OpenCode, and
+Copilot's tab.
 
 **2. The update check did not cover the merges.** Step 0's check compared
 the version, the file list, the `.ai` commit, the `model:` lines and the
@@ -5281,7 +5277,7 @@ the second matched an entry, so the first prompted inside a sub-agent.
 **Not changed, noted.** `AGENTS.md` rule 4 says "`/task do` needs none: its
 worker starts fresh", which is not so for a small or `inline` task the
 session works itself; the copilot file stands at its 650-word budget. A
-task id with a character Herdr's names do not allow (`[a-z0-9_-]` only)
+task id with a character the multiplexer's names do not allow (`[a-z0-9_-]` only)
 gives an invalid tab name. `tasks.py models --list` sends the API key from
 the environment to the base URL Claude Code itself uses, from a script on
 the read-only allowlist.
@@ -5293,7 +5289,7 @@ line and a done task's long line are not flagged. Both sets fail on 12.7.
 ## 71. The OpenCode paths, run live (2026-11-12, v12.9)
 
 **Source.** After 12.8 the owner asked what was left for OpenCode and had it
-tested in a new Herdr tab, worker `github-copilot/gpt-6.1-terra`, reviewer
+tested in a new terminal tab, worker `github-copilot/gpt-6.1-terra`, reviewer
 `github-copilot/gpt-6.1-sol`. OpenCode 2.2.7 (`~/.opencode/bin`, started
 through the owner's `opencode` shell function and launcher), a scratch
 stdlib-Python project, the supervisor session on the default model, GPT-6.1
@@ -5310,7 +5306,7 @@ Terra. The updater got `gpt-6.1-terra` as well.
   says it is a model check and not a task, and both bodies give that check
   the one-word reply and nothing else. All three roles then passed, the
   model read back from each sub-agent's session.
-- The updater in a Herdr tab (`gpt-6.1-terra`) wrote a note into
+- The updater in a terminal tab (`gpt-6.1-terra`) wrote a note into
   `.ai/notes.md` (and shifted a line of the stub's comment) and split the
   update over three `.ai` commits. Step 0's check read only the last commit
   message and passed it. The body now says: one `.ai` commit for the whole
@@ -5327,9 +5323,9 @@ Terra. The updater got `gpt-6.1-terra` as well.
   `Delegation:` naming the model, `finish done`, 3 tests OK; every Findings
   line short, no flag. The supervisor's one edit was its own Review and
   Outcome in the task file.
-- `/task do calc-ops2 herdr`: tab `worker-calc-ops2`, plain `opencode`
+- `/task do calc-ops2` with the tab argument: tab `worker-calc-ops2`, plain `opencode`
   spawning the worker (12.8's start), the same record, 5 tests OK; the
-  supervisor ran herdr commands and no sub-agent of its own.
+  supervisor ran multiplexer commands and no sub-agent of its own.
 - Turn-end check on 2.2.7: an uncommitted line in `.ai/notes.md` held the
   turn end; the agent inspected it and left it, not its own change.
 - `/framework-update` from a scaffold staged at 12.7: an `updater`
@@ -5337,12 +5333,12 @@ Terra. The updater got `gpt-6.1-terra` as well.
   uncommitted edits?), the supervisor relayed it, the answer continued the
   same updater session, stamp 12.8, every framework file equal to a fresh
   render but the three `model:` lines.
-- `/framework-update herdr`: tab `update-062212`, `UPDATE DONE: 12.7 ->
+- `/framework-update` with the tab argument: tab `update-062212`, `UPDATE DONE: 12.7 ->
   12.8`, the same result (and the notes slip above).
 
 **Not run.** The reviewer on `gpt-6.1-sol`: both tasks were under the
 inline threshold, so no review reached it beyond its model check. Copilot's
-Herdr paths remain unrun.
+tab paths remain unrun.
 
 ## 72. Tests are for logic (2026-11-12, v12.10)
 
@@ -5414,7 +5410,7 @@ sources, need tooling per language. Existing change-detector tests in the
 projects are left to their owners.
 
 **Live test, 2026-11-12 (TC-D11, Claude Code, Sonnet supervisor, Haiku
-worker, outside Herdr).** A task adding an `exporter` entry to
+worker, outside the multiplexer).** A task adding an `exporter` entry to
 `config/services.yaml` and a `next_free_port(services)` function.
 
 - Run 1, the rule as first written: no test read the YAML, `yamllint
@@ -5487,7 +5483,7 @@ A minimal path: about five worker rounds, one review, 1.5 h active.
   needs).
 - `do.md`: a correction that tells the worker to copy or follow something
   names it only after the supervisor has read it.
-- `work.md` and the continue prompts (sub-agent and Herdr tab): a continued
+- `work.md` and the continue prompts (sub-agent and terminal tab): a continued
   worker re-reads `work.md` first, so rule changes reach a running task.
 
 **Not run.** Layer 1. A replay of this task in a sandbox (the owner's
@@ -5968,7 +5964,7 @@ adding it to what is always loaded is in Part I, Property 4.
   SessionStart; it is a session event and a sub-agent is not a session. The
   worker therefore reads the hub itself, as `work.md` says. The one case the
   hook would reach a worker is a session started as `claude --agent worker`
-  (the Herdr tab): its payload carries `agent_type`, "present when you start
+  (the terminal tab): its payload carries `agent_type`, "present when you start
   Claude Code with `claude --agent <name>`", and the script prints nothing for
   `worker`.
 - Matcher choice: `fork` is left out of
@@ -6147,10 +6143,10 @@ anything, on every spawn.
 - The supervisor's spawn prompt in `do.md`: "Read work.md and follow it".
   Copilot's worker still follows it. On Claude Code and OpenCode the prompt
   is now only `You are the worker for task <id>.`
-- A worker continued after a report: `do.md` and the Herdr continue prompt
+- A worker continued after a report: `do.md` and the tab continue prompt
   say "read `work.md` again" (section 73, that changed rules reach a
   running task). Kept, for every harness.
-- The Herdr worker. On Claude Code the tab starts `claude --agent worker`,
+- The tab worker. On Claude Code the tab starts `claude --agent worker`,
   whose system prompt is the agent file, so it gets the contract at start
   like a sub-agent. On OpenCode the tab's session spawns the worker as a
   sub-agent, the same agent file. On Copilot `copilot --agent worker`, the
@@ -6218,7 +6214,7 @@ worker's transcript starts with one turn that reads `.ai/notes.md`, the task
 file and `steps.md` together, and never reads `work.md` before its first
 report; a continued worker reads `work.md` and `steps.md` again; `init-agent
 --models` still gets `hello` from the longer worker; a `claude --agent
-worker` Herdr tab behaves as a sub-agent does. A Copilot worker still reads
+worker` terminal tab behaves as a sub-agent does. A Copilot worker still reads
 `work.md` first.
 
 ## 86. The notes hub in context on OpenCode (2026-11-14, v12.24)
@@ -6663,7 +6659,7 @@ files, copilot 19, opencode 20), holds, in their old order:
 
 - the hand-over: the worker is the `worker` agent, started fresh, its model
   from its agent file, the one spawn prompt and where it runs (the sub-agent,
-  or a Herdr tab for `herdr`);
+  or a terminal tab with the tab argument);
 - the supervision: change no file while it runs, judge each report from the
   files, trust recorded evidence, answer by report kind (`review`,
   `question`, `done`, `stuck`, `waiting`, a round cut off by the turn
@@ -6681,7 +6677,7 @@ the old `do.md` against the new `do.md` and `supervise.md` leaves exactly
 the sentences that join them); the references that named a step of `do.md`
 from `supervise.md` now say `do.md` step 2 and step 3. `supervise.md` is
 rendered by `render_task_part("supervise")`; the worker spawn prompt and the
-Herdr placement slots moved with it, so the `check_templates` and
+tab placement slots moved with it, so the `check_templates` and
 `test_worker_contract` checks on the spawn prompt read `supervise.md`.
 `check_templates` also fails when `work.md` or `steps.md` names it.
 
@@ -6693,7 +6689,7 @@ and `supervise.md`: 3,104, against 2,995, the 109 words more being the
 connective text and the header of the new file. A worker loads what it
 loaded before.
 
-**Property 3.** The file is written on every harness; the Herdr placement
+**Property 3.** The file is written on every harness; the tab placement
 differs per harness exactly as before.
 
 **Property 4.** One more framework file; no always-loaded text.
@@ -6752,7 +6748,7 @@ test and when it stops and asks, not project context.
 - Claude Code: `omitClaudeMd: true` in the worker's agent file. The
   sub-agents docs: it starts the sub-agent "without the user, project, and
   local CLAUDE.md files in its initial context", from v2.1.271; ignored when
-  the agent runs as the main session (`claude --agent worker`, the Herdr
+  the agent runs as the main session (`claude --agent worker`, the terminal
   tab); path-scoped rules still load when the sub-agent works with matching
   files, so section 89 was unaffected.
 - Because the worker then had no `AGENTS.md`, three of its rules were copied
@@ -7322,7 +7318,7 @@ review ran.
 - OpenCode 2.4.2, https://opencode.ai/docs/config and
   https://opencode.ai/docs/agents: `experimental.subagent_depth` defaults to
   `1`, blocking nested spawns; `2` lets depth-1 `worker` spawn depth-2
-  `reviewer` (both in a normal `/task do` and in a Herdr tab, where the tab's
+  `reviewer` (both in a normal `/task do` and in a terminal tab, where the tab's
   root session spawns `worker` at depth 1). Per-agent `permissions` control
   which child agents an agent may launch (`subagent` `*` `deny`, then
   `subagent` `reviewer` `allow`). Sub-agents run in the background, and when
@@ -7533,33 +7529,35 @@ cost and speed with zero `/task` rule bleed (`tasks.py`, `work.md`, `steps.md`,
   prompt on the worker, the reviewer's direct-review branch, and
   `AGENTS.md` routing across all three harnesses.
 
-## 106. Herdr tabs retired: delegation is the harness's sub-agent (2026-12-02, v15.0)
+## 106. Terminal tabs retired: delegation is the harness's sub-agent (2026-12-02, v15.0)
 
-**Observed.** Since section 68, `/task do <id> herdr` and
-`/framework-update herdr` could run the worker or updater in a terminal tab
+**Observed.** Since section 68, `/task do` and `/framework-update` took a
+tab argument that ran the worker or updater in a terminal-multiplexer tab
 instead of a sub-agent, with per-harness start flags (`claude --agent`,
 `copilot --agent --model`, a plain `opencode` told to spawn the sub-agent).
 In the owner's use over the last week the harness's own sub-agent did the
 job on OpenCode and Claude Code without the tab, and a user who wants a
 task in a tab can tell the session so in plain words. The path cost an
-argument on two commands, a rendered `herdr_tab` block in `supervise.md`
-and the update body, and a test of tab start flags.
+argument on two commands, a rendered tab block in `supervise.md` and the
+update body, and a test of tab start flags.
 
 **Change.**
 
-- `agentgen/content.py`: `HERDR_START`, `HERDR_PROMPT`, `HERDR_CONTINUE`,
-  `herdr_prompt()` and `herdr_tab()` removed. `supervise.md`'s placement is
-  one line, the harness's sub-agent with no model; the update body's step 0
-  spawns the `updater` sub-agent only.
-- `agentgen/const.py`: `herdr` dropped from the `/task` and
+- `agentgen/content.py`: the tab start table, its two prompt wrappers and
+  the two helpers that rendered the tab block are removed. `supervise.md`'s
+  placement is one line, the harness's sub-agent with no model; the update
+  body's step 0 spawns the `updater` sub-agent only.
+- `agentgen/const.py`: the tab argument dropped from the `/task` and
   `/framework-update` argument hints; `templates/skills/task.md`,
   `templates/skills/bodies/update.md`, `templates/task/supervise.md` and
   the `notes_session.py` docstring no longer name it.
-- `tests/check_templates.py` fails on any rendered artifact naming Herdr;
-  the tab start-flag test in `tests/test_models.py` is removed;
-  `tests/task-commands.md` drops the `herdr` cases (TC-D10, TC-U2) and its
-  Herdr driving appendix.
+- `tests/check_templates.py` fails on any rendered artifact naming the
+  multiplexer; the tab start-flag test in `tests/test_models.py` is
+  removed; `tests/task-commands.md` drops the tab cases (TC-D10, TC-U2) and
+  its multiplexer driving appendix.
 - No file is retired: the text leaves existing projects through
   `/framework-update`'s merge of the changed framework files.
-- Part II and Part III keep their Herdr history as evidence.
-
+- The multiplexer is no longer named anywhere in the framework's docs;
+  Part II and Part III say "terminal tab" or "terminal multiplexer" where
+  their evidence needs it. The removed code is in git history at
+  `fb375bc`.
