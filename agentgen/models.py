@@ -184,7 +184,10 @@ def opencode_test(root: Path, role: str, value: str) -> tuple:
     `--standalone`: a private server reads the agent file now. stdin is
     closed because `opencode run` waits on it otherwise. `--auto` lets the
     headless check approve the requested subagent when permissions say ask;
-    a temporary policy blocks all other tools and keeps existing denials."""
+    a temporary policy blocks all other tools and keeps existing denials.
+    `--model`: the parent only spawns the sub-agent, so it runs on the model
+    under test rather than OpenCode's default, which may be unset, retired
+    or unavailable to the user (seen: a 403 "not available in your region")."""
     oc = opencode_bin()
     if not oc:
         return False, "the `opencode` command is not on PATH"
@@ -195,7 +198,7 @@ def opencode_test(root: Path, role: str, value: str) -> tuple:
                  stdin=subprocess.DEVNULL, env=base_env)
     try:
         run = subprocess.run([oc, "run", "--standalone", "--auto", "--format", "json",
-                              prompt("opencode", role)],
+                              "--model", value, prompt("opencode", role)],
                              timeout=TEST_TIMEOUT, **{**quiet, "env": env})
     except subprocess.TimeoutExpired:
         return False, f"no answer within {TEST_TIMEOUT} s"
@@ -256,7 +259,7 @@ def opencode_nested_test(root: Path, reviewer_value: str) -> tuple:
                  stdin=subprocess.DEVNULL, env=base_env)
     try:
         run = subprocess.run([oc, "run", "--standalone", "--auto", "--format",
-                              "json", NESTED_PROMPT],
+                              "json", "--model", reviewer_value, NESTED_PROMPT],
                              timeout=TEST_TIMEOUT, **{**quiet, "env": env})
     except subprocess.TimeoutExpired:
         return False, f"no answer within {TEST_TIMEOUT} s"
