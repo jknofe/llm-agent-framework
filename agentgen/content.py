@@ -321,30 +321,6 @@ def render_opencode_reviewer() -> str:
             "---\n"
             f"{body}")
 
-def render_opencode_orchestrator() -> str:
-    """The primary agent a long OpenCode session is switched to by the
-    context watch (CONCEPT.md section 109). It keeps the conversation and
-    delegates the work: edits are denied outside `.ai/`, shell is denied
-    except read-only commands, `.ai` commits and `tasks.py`. Not default-deny
-    like the reviewer: it stays the user's session, with their skills and
-    MCP servers. No `model:` line, so it runs on the session's model."""
-    ro = REVIEWER_SHELL + ["git -C * diff", "git -C * show", "git -C * log",
-                           "git -C * status", "git -C .ai",
-                           "python3 .ai/agent/tools/tasks.py"]
-    return ("---\n"
-            'description: "Long-session mode: keeps the conversation and '
-            'notes, delegates every change to the worker sub-agent."\n'
-            "mode: primary\n"
-            "permissions:\n"
-            '  - { action: edit, resource: "*", effect: deny }\n'
-            '  - { action: edit, resource: ".ai/*", effect: allow }\n'
-            '  - { action: edit, resource: "*/.ai/*", effect: allow }\n'
-            '  - { action: shell, resource: "*", effect: deny }\n'
-            + "".join(f'  - {{ action: shell, resource: "{cmd} *", '
-                      'effect: allow }\n' for cmd in ro) +
-            "---\n"
-            + render.load("agents/orchestrator.md"))
-
 def render_worker_agent(harness: str = "claude") -> str:
     """The worker sub-agent of /task do (CONCEPT.md section 56). It carries no
     `model:` line: a user may add one, and without one the
