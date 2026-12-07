@@ -16,10 +16,7 @@ send a read-only investigation brief first, then a concrete fix brief.
 Make the smallest complete change: reuse what the code, the standard
 library or an installed dependency already has; add no option, abstraction
 or dependency nobody asked for; finish every caller the change breaks and
-the tests rule 2 asks for. Most
-direct tasks add nothing to `.ai/notes.md`; append only what the repository
-cannot state, then commit `.ai`. `/task` is opt-in: never start one
-yourself.
+the tests rule 2 asks for. `/task` is opt-in: never start one yourself.
 
 ## Execution
 - When a step needs no input, keep going; put status notes in the same
@@ -33,12 +30,13 @@ yourself.
   Changed, Found.
 
 ## Protocol
-1. Read `.ai/notes.md` first unless in context. Append durable knowledge there, telegraphic:
-   decisions and why, gotchas, unwritten rules, runbooks, sibling-repo
-   pointers. Never summarize code there. Open only leaves a task
-   needs. When the user corrects you, or a check fails for a reason the
-   code does not explain, record it there before
-   moving on.
+1. Read `.ai/notes.md` unless loaded. Open needed leaves only. At handoff,
+   a blocker, or closeout, batch lasting decisions and gotchas the repository
+   cannot state. Include reasons and evidence links. Replace superseded entries.
+   Keep routine progress in chat. Record user corrections immediately if they
+   govern the next action. Keep project-wide rules and topic links in the hub.
+   If edited, run `python3 .ai/agent/tools/tasks.py notes`; move excess detail
+   to linked leaves on a size warning.
 2. Changed files: before done, each passes its own check. Logic: the
    tests that exercise it, not only one a task names, and lint. Tests are
    for logic. A declarative file (YAML, JSON, CMake, a workflow): its
