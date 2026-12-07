@@ -7741,3 +7741,30 @@ framework to do both itself.
   `test_opencode_plugin.py` (switch once, no compaction while `.ai` is
   dirty, one compaction once clean, the guard, the way back).
 
+
+**Measured** (2026-12-07, same forks, tasks and models as section 108, n=3
+per arm, counted from the session exports: every assistant message after
+the fork's setup turn, compaction calls and worker sessions included; A-C
+recounted the same way).
+
+| per rep, 3 tasks | opus input | sonnet input | opus calls |
+|---|---|---|---|
+| A 15.1 | 3.59M [3.07-3.95M] | 0 | 20.0 |
+| B 15.2, same session | 3.37M (-6%) | 0.18M | 18.7 |
+| C 15.2, tasks 2-3 in a fresh session | 1.73M (-52%) | 0 | 19.3 |
+| D 15.3 orchestrator, compaction off | 3.36M (-6%) | 0.25M | 18.7 |
+| E 15.3 orchestrator + compaction | 1.93M (-46%) [1.30-2.63M] | 0.16M | 19.3 |
+
+- E compacted after task 1 in all three reps (at 174-180k, `.ai` clean),
+  and tasks 2 and 3 ran at 49-61k in `build`; the orchestrator never
+  engaged there. The compaction call is in E's number.
+- D switched to `orchestrator` after task 1 in all three reps; the
+  orchestrator delegated (7 spawns) but still made about as many calls at
+  180k as `build` did, so it matched 15.2's reminder (-6%), not the best
+  15.2 run.
+- All six clones: two commits on the feature branch, thresholds 95/85 in
+  code, the suite passing, the owner rule in the repo's notes leaf, `.ai`
+  clean with one commit.
+
+Compaction at a clean turn end does automatically what C needed the user
+for. The orchestrator mode adds nothing measurable on these tasks.
