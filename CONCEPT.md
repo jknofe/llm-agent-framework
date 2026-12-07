@@ -550,13 +550,10 @@ the last call's token count and attaches the text as a session instruction
 entry. Neither costs an extra turn. Copilot's hooks see no token counts, so
 it has the `AGENTS.md` rule only.
 
-On OpenCode the watch also acts (section 109): from 120k the plugin switches
-a `build` session to the primary agent `orchestrator`, which keeps the
-conversation and notes but may not edit outside `.ai/` or run changing
-commands, so every change goes to the `worker`; from 150k, at a turn end
-with `.ai` committed, it compacts the session; once the session is small
-again it switches back to `build`. Claude Code's hooks can neither switch an
-agent nor compact, so there the watch stays a reminder.
+On OpenCode the watch also acts (section 109): from 150k, at a turn end with
+`.ai` committed, the plugin compacts the session, which does what a fresh
+session does without the user starting one. Claude Code's hooks cannot
+compact, so there the watch stays a reminder.
 
 Every harness overrides a turn-end block after a few consecutive passes and
 runs hooks only when the repository is the session's working directory, so
@@ -654,11 +651,11 @@ generalized; their evidence carries over unchanged.
 
 ## Version log
 
-v15.3 (2026-12-07, a long OpenCode session orchestrates and compacts,
-section 109. From 120k the session runs as the `orchestrator` agent and
-delegates every change; from 150k with `.ai` committed it is compacted;
-small again, it returns to `build`. The batching sentence of 15.2 is gone,
-measured without effect.)
+v15.3 (2026-12-07, a long OpenCode session compacts itself, section 109.
+From 150k, at a turn end with `.ai` committed, the plugin compacts the
+session: -46% opus input on the measured tasks. An orchestrator mode was
+built, measured at -6% and dropped before release. The batching sentence of
+15.2 is gone, measured without effect.)
 
 v15.2 (2026-12-07, spend tokens where the session is small, section 108.
 `context_watch.py` reminds a session past 120k tokens to note, hand off,
@@ -7706,7 +7703,7 @@ So the reminder pays when it is followed: a fresh session for the next topic
 halves the input of these three tasks. Delegation inside a long session is a
 modest gain, and the batching sentence earned nothing measurable here.
 
-## 109. A long OpenCode session orchestrates and compacts (2026-12-07, v15.3)
+## 109. A long OpenCode session compacts itself (2026-12-07, v15.3)
 
 **Source.** Section 108's measurement: in the same long session 15.2's
 reminder moved opus input by 6.5%, because each delegation still cost the
@@ -7717,30 +7714,29 @@ framework to do both itself.
 
 **Change.**
 
-- `templates/agents/orchestrator.md`, rendered by
-  `render_opencode_orchestrator()` to `.opencode/agents/orchestrator.md`: a
-  primary agent with no `model:` line. Edits are denied except under
-  `.ai/`; shell is denied except the reviewer's read-only commands, their
-  `git -C <repo>` forms, `git -C .ai` and `tasks.py`. Not default-deny, so
-  the user's skills and MCP servers stay. Its body: keep the conversation,
-  decisions and notes; one `worker` brief per task; check the result from
-  the diff; the user can switch back.
-- `context_watch.py`, OpenCode path: the reminder names the orchestrator;
-  `orchestrate` from 120k, `compact` from 150k when `git -C .ai status` is
-  clean. Claude Code's path is unchanged (its hooks can neither switch an
-  agent nor compact); Copilot has no token counts.
-- The plugin: at a root session's idle, `compact` wins (`session.compact`,
-  and the next idle is skipped because it may still report the old size);
-  else it puts the entry once and switches a `build` session to
-  `orchestrator` once (`session.switchAgent`); a session back under 120k
-  loses the entry and is switched back to `build` if the plugin switched it.
+- `context_watch.py`, OpenCode path: `compact` from 150k when
+  `git -C .ai status` is clean, so the notes are safe before the history is
+  summarized. Claude Code's path is unchanged (its hooks cannot compact);
+  Copilot has no token counts.
+- The plugin: at a root session's idle, `compact` wins (`session.compact`;
+  the next idle is skipped because it may still report the old size); else
+  it puts the reminder entry once; a session back under 120k loses it.
 - `AGENTS.md`: the batching sentence of 15.2 removed (section 108 measured
   no effect).
-- Tests: `test_context_watch.py` (orchestrate and compact thresholds, a
-  dirty `.ai` blocks compaction, the orchestrator's permissions),
-  `test_opencode_plugin.py` (switch once, no compaction while `.ai` is
-  dirty, one compaction once clean, the guard, the way back).
+- Tests: `test_context_watch.py` (compaction threshold, a dirty `.ai` blocks
+  it), `test_opencode_plugin.py` (no compaction while `.ai` is dirty, one
+  compaction once clean, the guard, the entry dropped when small again).
 
+**Built, measured and dropped before release: an orchestrator mode.** The
+first cut of 15.3 also shipped a primary agent `orchestrator` (edits denied
+outside `.ai/`, read-only shell, every change to the `worker`) and switched a
+`build` session to it from 120k with `session.switchAgent`, back once small.
+It worked live: the switch persisted across `opencode run` prompts, its
+shell calls were denied and it delegated. It saved nothing measurable (arm D
+below, -6%, the same as 15.2's reminder): the orchestrator still made about
+as many calls at 180k as `build`. It was removed with its agent file, its
+render function and its tests; arm E, where compaction made the session
+small before the orchestrator engaged, is what 15.3 ships.
 
 **Measured** (2026-12-07, same forks, tasks and models as section 108, n=3
 per arm, counted from the session exports: every assistant message after
@@ -7767,4 +7763,5 @@ recounted the same way).
   clean with one commit.
 
 Compaction at a clean turn end does automatically what C needed the user
-for. The orchestrator mode adds nothing measurable on these tasks.
+for. The orchestrator mode adds nothing measurable on these tasks, so it
+was dropped (above).

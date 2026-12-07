@@ -17,12 +17,10 @@ reads too: `{"hookSpecificOutput": {..., "additionalContext": <text>}}`
 above the threshold, `{}` below it. Copilot's hooks see no token counts, so
 it has no context watch.
 
-For OpenCode (`context_tokens` given) the output also carries the plugin's
-two actions (section 109): `orchestrate` from THRESHOLD on, which switches
-the session to the `orchestrator` agent, and `compact` from COMPACT_AT on
-when `.ai` has nothing uncommitted, so the notes are safe before the
-history is summarized. Claude Code's hooks can neither switch an agent nor
-compact, so it gets the reminder only.
+For OpenCode (`context_tokens` given) the output also carries `compact`
+(section 109): true from COMPACT_AT on when `.ai` has nothing uncommitted,
+so the notes are safe before the plugin compacts the session. Claude Code's
+hooks cannot compact, so it gets the reminder only.
 
 Fails open: any error prints `{}` and exits 0.
 """
@@ -40,15 +38,6 @@ REMINDER = (
     "Tell the user to run the next unrelated topic in a fresh session. "
     "Delegate any task needing more than about three tool calls to the "
     "`worker` sub-agent with a self-contained brief."
-)
-
-
-ORCHESTRATOR = (
-    "Context watch: this session holds about {k}k tokens, and every model "
-    "call re-sends all of it. It now runs as the `orchestrator`: keep the "
-    "conversation, decisions and notes here, and send every change or "
-    "command to the `worker` sub-agent, one self-contained brief per task. "
-    "Tell the user to run the next unrelated topic in a fresh session."
 )
 
 
@@ -100,12 +89,10 @@ def main():
     if tokens < THRESHOLD:
         print("{}")
         return
-    text = (ORCHESTRATOR if opencode else REMINDER).format(
-        k=round(tokens / 1000))
+    text = REMINDER.format(k=round(tokens / 1000))
     out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                   "additionalContext": text}}
     if opencode:
-        out["orchestrate"] = True
         out["compact"] = tokens >= COMPACT_AT and ai_clean(data.get("cwd"))
     print(json.dumps(out))
 

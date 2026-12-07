@@ -8,10 +8,9 @@
 // session is about to go idle. A synthetic message keeps it working, once.
 // At the same idle, context_watch.py judges the size of the session's last
 // model call; above its threshold the plugin attaches its reminder as a
-// session instruction entry, which costs no extra turn (CONCEPT.md 108),
-// switches a `build` session to the `orchestrator` agent, and compacts the
-// session once it is larger still and `.ai` is committed (section 109). When
-// the session is small again it switches back and drops the entry.
+// session instruction entry, which costs no extra turn (CONCEPT.md 108), and
+// compacts the session once it is larger still and `.ai` is committed
+// (section 109). When the session is small again it drops the entry.
 //
 // A missing python3 or script passes: like the scripts, the bridge never
 // blocks work it could not judge.
@@ -73,11 +72,10 @@ export default {
       }
     })
 
-    // Sessions holding the context-watch entry, sessions this plugin switched
-    // to the orchestrator, and sessions with a compaction just requested (the
-    // next idle may still report the old size: it is skipped, not acted on).
+    // Sessions holding the context-watch entry, and sessions with a
+    // compaction just requested (the next idle may still report the old
+    // size: it is skipped, not acted on).
     const watched = new Set()
-    const switched = new Set()
     const compacting = new Set()
     const contextWatch = async (sessionID) => {
       const entry = ctx.session.instructions?.entry
@@ -85,13 +83,11 @@ export default {
       if (typeof entry?.put !== "function") return
       if (compacting.delete(sessionID)) return
       let tokens = 0
-      let agent = ""
       try {
         const messages = await ctx.session.context({ sessionID })
         const last = [...(messages ?? [])].reverse().find((m) => m?.tokens)
         const t = last?.tokens ?? {}
         tokens = (t.input ?? 0) + (t.cache?.read ?? 0) + (t.cache?.write ?? 0)
-        agent = last?.agent ?? ""
       } catch {
         return
       }
@@ -116,18 +112,8 @@ export default {
           await entry.put({ sessionID, key: "llm-agent-context", value: text })
           watched.add(sessionID)
         }
-        if (verdict.orchestrate && agent === "build" && !switched.has(sessionID)
-            && typeof ctx.session.switchAgent === "function") {
-          await ctx.session.switchAgent({ sessionID, agent: "orchestrator" })
-          switched.add(sessionID)
-        }
-        if (!text) {
-          if (watched.delete(sessionID)) {
-            await entry.remove({ sessionID, key: "llm-agent-context" })
-          }
-          if (switched.delete(sessionID)) {
-            await ctx.session.switchAgent({ sessionID, agent: "build" })
-          }
+        if (!text && watched.delete(sessionID)) {
+          await entry.remove({ sessionID, key: "llm-agent-context" })
         }
       } catch {
         // A host without these calls: no watch, never a failure.

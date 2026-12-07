@@ -472,8 +472,6 @@ def scaffold(root: Path, name: str, desc: str, harness: str,
               render_opencode_worker(), force, created, skipped)
         write_agent(opencode / "agents" / "updater.md",
               render_opencode_updater(), force, created, skipped)
-        write_agent(opencode / "agents" / "orchestrator.md",
-              render_opencode_orchestrator(), force, created, skipped)
         write(opencode / "plugins" / "llm-agent.js",
               render_opencode_plugin(), force, created, skipped)
         write(opencode / "hooks" / "ai_repo_clean.py",

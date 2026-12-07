@@ -41,7 +41,7 @@ await mod.setup({
     list: async () => ({ data: sessions }),
     synthetic: async (m) => { synthetic.push(m) },
     context: async () => [{ type: "user" }, { type: "assistant", agent: ctxAgent, tokens: ctxTokens }, { type: "user" }],
-    switchAgent: async ({ agent }) => { actions.push(["agent", agent]); ctxAgent = agent },
+    switchAgent: async ({ agent }) => { actions.push(["agent", agent]) },
     compact: async () => { actions.push(["compact"]) },
     instructions: { entry: {
       put: async (e) => { entries.push(["put", e.key, e.value]) },
@@ -81,7 +81,7 @@ out.text = synthetic[0]?.text ?? ""
 out.second = await idle("s1")
 out.third = await idle("s1")
 out.small = entries.length + actions.length
-// 130k with .ai dirty (the test made it so): entry once, switch once.
+// 130k with .ai dirty (the test made it so): the entry once, no other action.
 ctxTokens = { input: 10, cache: { read: 110000, write: 20000 } }
 await idle("s1")
 await idle("s1")
@@ -166,21 +166,21 @@ def main():
         fail(f"context watch acted below the threshold: {out['small']}")
     mid = out["mid"]
     if (len(mid["entries"]) != 1 or mid["entries"][0][:2] != ["put", "llm-agent-context"]
-            or "130k" not in mid["entries"][0][2] or "orchestrator" not in mid["entries"][0][2]):
-        fail(f"over the threshold: want one orchestrator entry, got {mid['entries']}")
-    if mid["actions"] != [["agent", "orchestrator"]]:
-        fail(f"over the threshold: want one switch to orchestrator, got {mid['actions']}")
+            or "130k" not in mid["entries"][0][2]):
+        fail(f"over the threshold: want one entry once, got {mid['entries']}")
+    if mid["actions"]:
+        fail(f"130k: no action beyond the entry, got {mid['actions']}")
     if out["child_total"] != len(mid["entries"]) + len(mid["actions"]):
         fail("a sub-agent's idle was acted on")
-    if out["dirty_big"] != [["agent", "orchestrator"]]:
+    if out["dirty_big"] != []:
         fail(f"compacted with uncommitted .ai: {out['dirty_big']}")
-    if out["after_clean"] != [["agent", "orchestrator"], ["compact"]]:
+    if out["after_clean"] != [["compact"]]:
         fail(f"170k with clean .ai: want one compaction, got {out['after_clean']}")
     if out["guard"] != out["after_clean"]:
         fail(f"the idle after a compaction acted on the stale size: {out['guard']}")
     back = out["back"]
-    if back["entries"][-1] != ["remove", "llm-agent-context"] or back["actions"][-1] != ["agent", "build"]:
-        fail(f"small again: want entry removed and switch to build, got {back}")
+    if back["entries"][-1] != ["remove", "llm-agent-context"] or any(a[0] == "agent" for a in back["actions"]):
+        fail(f"small again: want the entry removed and no agent switch, got {back}")
     for msg in failures:
         print(f"FAIL: {msg}")
     if not failures:

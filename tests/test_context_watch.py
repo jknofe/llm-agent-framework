@@ -39,37 +39,24 @@ def check(cond, msg):
 
 def main():
     check(run(json.dumps({"context_tokens": 119_999})) == {}, "below threshold passes")
-    sys.path.insert(0, str(REPO))
-    from agentgen import content
-    orch = content.render_opencode_orchestrator()
-    head = orch.split("---")[1]
-    check("mode: primary" in head and "model:" not in head,
-          "orchestrator: a primary agent on the session's model")
-    check(head.index('action: edit, resource: "*", effect: deny')
-          < head.index('action: edit, resource: "*/.ai/*", effect: allow')
-          and head.index('action: shell, resource: "*", effect: deny')
-          < head.index('action: shell, resource: "git -C .ai *", effect: allow'),
-          "orchestrator: edits and shell denied, .ai and read-only allowed after")
-    check("git push" not in head and 'action: "*"' not in head,
-          "orchestrator: no push allowed, not default-deny (keeps skills, MCP)")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / ".ai").mkdir()
         subprocess.run(["git", "-C", str(root / ".ai"), "init", "-q"], check=True)
-        # OpenCode path: orchestrator text, orchestrate from the threshold,
-        # compact only from COMPACT_AT and only with a clean .ai.
+        # OpenCode path: the reminder from the threshold, compact only from
+        # COMPACT_AT and only with a clean .ai.
         out = run(json.dumps({"context_tokens": 130_000, "cwd": str(root)}))
         t = text(out)
-        check(out.get("orchestrate") is True and out.get("compact") is False,
-              f"130k: orchestrate, no compaction: {out}")
-        check("130k" in t and "`orchestrator`" in t and "`worker`" in t
-              and "fresh session" in t, f"orchestrator reminder: {t!r}")
+        check(out.get("compact") is False and "orchestrate" not in out,
+              f"130k: reminder, no compaction: {out}")
+        check("130k" in t and "`worker`" in t and "fresh session" in t
+              and "rule 1" in t, f"reminder: {t!r}")
         check("—" not in t, "no em dash")
         out = run(json.dumps({"context_tokens": 176_579, "cwd": str(root)}))
         check(out.get("compact") is True, f"177k, clean .ai: compact: {out}")
         (root / ".ai" / "notes.md").write_text("x\n")
         out = run(json.dumps({"context_tokens": 176_579, "cwd": str(root)}))
-        check(out.get("compact") is False and out.get("orchestrate") is True,
+        check(out.get("compact") is False and "130k" not in text(out),
               f"177k, dirty .ai: no compaction before the notes are safe: {out}")
     # Claude Code path: the reminder only, no OpenCode actions.
     with tempfile.TemporaryDirectory() as tmp:
@@ -92,7 +79,7 @@ def main():
         check(out.get("hookSpecificOutput", {}).get("hookEventName")
               == "UserPromptSubmit", "Claude Code event name")
         check("fresh session" in t and "`worker`" in t and "rule 1" in t
-              and "orchestrate" not in out and "compact" not in out,
+              and "compact" not in out,
               f"Claude Code gets the reminder only: {out}")
         tr.write_text(json.dumps(lines[0]) + "\n")
         check(run(json.dumps({"transcript_path": str(tr)})) == {},
