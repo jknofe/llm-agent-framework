@@ -128,24 +128,17 @@ a bypass.
      the reproduction, the fix or who it was handed to. An
      investigation: the answer, or "inconclusive" with what was ruled
      out and what would decide it. A test: pass or fail per scenario.
-   - Distill what the repository cannot state into `.ai/notes.md`,
-     appended, telegraphic: decisions, gotchas, root causes, how a
-     subsystem really behaves at runtime. Findings of a bug or an
-     investigation usually belong there; a summary of code you just
-     read does not.
+    - Apply the notes rule in `AGENTS.md`. Save only knowledge useful beyond
+      this task, in the hub or a linked topic leaf. Point to task evidence
+      instead of copying Findings or Outcome. Check the hub if it changed.
    - Record a failing test as pre-existing only after it fails on a
      clean checkout of the base commit and you have read the test: a
      test that fails before your change because the same bug you are
      fixing also breaks it belongs in this task, not in the notes.
      Later sessions act on what is written here.
-   - Once `notes.md` passes ~1-2 screens, move topic clusters (largest
-     first) into `.ai/notes/<topic>.md`, each leaving a one-line linked
-     pointer (`- [topic](notes/<topic>.md) - hook`), until the hub is
-     back under ~1 screen; do not split while notes stay short. If this
-     task altered a build, test, or lint command, update that line in
-     the `GENERATED:project-context` section of `AGENTS.md` and keep
-     the section under ~300 tokens. Last, confirm every leaf under
-     `.ai/notes/` is linked from `notes.md` and every pointer resolves.
+    - If this task altered a build, test, or lint command, update that line
+      in `GENERATED:project-context` in `AGENTS.md` and keep the section
+      under ~300 tokens.
 4. Close the task in one call, after the edits of step 3:
    `python3 ${tools_dir}/tasks.py finish <id> done --tick-steps <n>...
    --tick <n>... --commit`, then give the final answer. `--tick` names each
