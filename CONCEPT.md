@@ -7660,3 +7660,34 @@ calls times context is.
   open); `tests/test_opencode_plugin.py` (entry put once above, removed below,
   never for a sub-agent); `tests/test_worker_contract.py` (the rule text).
 
+
+**Measured** (2026-12-07, OpenCode 2.4.1, `claude-agent/opus#high`, worker
+`claude-agent/sonnet`). Nine forks of the 155-message homeassistant session
+(about 167k tokens at the first call), each in its own clone of the cluster
+with the remotes removed, three tasks (a read-only investigation, a helper
+with tests and a commit, an owner correction to remember), n=3 per arm.
+A: 15.1. B: 15.2 in the same session. C: 15.2, tasks 2 and 3 in a fresh
+session as the reminder advises. Input includes cache reads and writes.
+
+| per rep, 3 tasks | A 15.1 | B 15.2 same session | C 15.2 fresh session |
+|---|---|---|---|
+| opus input, mean [range] | 3.40M [2.88-3.77M] | 3.18M [2.88-3.41M] (-6.5%) | 1.73M [1.33-2.08M] (-49%) |
+| sonnet worker input | 0 | 178k (5 spawns in 9 tasks 2-3) | 0 |
+| output | 8.0k | 12.7k | 7.9k |
+| task 2 opus input | 1.03M | 737k (-29%) | 209k (-80%) |
+| task 3 opus input | 929k | 942k [382k-1.31M] | 134k (-86%) |
+
+- The watch fired: asked afterwards, all three B forks quoted the
+  "Context watch:" entry (178-182k), all three A forks answered NONE.
+- Delegation after the note happened in 5 of 6 B tasks; it saves opus input
+  on a multi-step task (task 2) but each spawn still costs parent calls at
+  180k, so the arm total moves 6.5%.
+- Batching showed no measurable effect: task 1 runs before any note and
+  took 8 / 9 / 8 steps in A / B / C.
+- Outcomes were the same in all nine clones: two commits on the feature
+  branch, thresholds 95/85 in code, the suite passing, the owner rule in
+  the notes (hub and leaf, or leaf only), `.ai` clean.
+
+So the reminder pays when it is followed: a fresh session for the next topic
+halves the input of these three tasks. Delegation inside a long session is a
+modest gain, and the batching sentence earned nothing measurable here.
