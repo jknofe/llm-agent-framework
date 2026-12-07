@@ -30,13 +30,13 @@ the tests rule 2 asks for. `/task` is opt-in: never start one yourself.
   Changed, Found.
 
 ## Protocol
-1. Read `.ai/notes.md` unless loaded. Open needed leaves only. At handoff,
-   a blocker, or closeout, batch lasting decisions and gotchas the repository
-   cannot state. Include reasons and evidence links. Replace superseded entries.
-   Keep routine progress in chat. Record user corrections immediately if they
-   govern the next action. Keep project-wide rules and topic links in the hub.
-   If edited, run `python3 .ai/agent/tools/tasks.py notes`; move excess detail
-   to linked leaves on a size warning.
+1. Read `.ai/notes.md` unless loaded; open needed leaves only. At handoff,
+   blocker or closeout, batch lasting decisions and gotchas the repository
+   cannot state, with reason and evidence; replace superseded entries; leave
+   routine progress out. Record at once a user correction or a check failing
+   for reasons the code does not explain. The hub holds project-wide rules
+   and topic links; after edits run `python3 .ai/agent/tools/tasks.py notes`,
+   moving detail to linked leaves on a size warning.
 2. Changed files: before done, each passes its own check. Logic: the
    tests that exercise it, not only one a task names, and lint. Tests are
    for logic. A declarative file (YAML, JSON, CMake, a workflow): its

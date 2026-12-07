@@ -107,8 +107,10 @@ information. OpenCode still loads the hub whole; the check is a warning.
 
 Between explores, batch durable notes at a handoff, blocker, or closeout.
 Keep the decision, reason and evidence pointer. Replace superseded entries
-and keep routine progress in the conversation. Record a user correction
-immediately if it governs the next action (section 107).
+and keep routine progress in the conversation. A user correction, or a check
+that fails for a reason the code does not explain, is recorded at once, before
+moving on: it is the cheapest signal that something was not derivable, and a
+gotcha noted when it bit is the accurate kind (section 107).
 
 ## Pillar 2: the opt-in plan-and-do path
 
@@ -7581,7 +7583,8 @@ task-related reads, writes and commands accounted for roughly 31% and 26%
 of visible tool payload bytes. These figures are not billed tokens.
 
 **Change.** Batch durable notes at a handoff, blocker, or closeout. Record
-user corrections that govern the next action immediately. Replace superseded
+a user correction, or a check that fails for a reason the code does not
+explain, at once, before moving on (kept from 15.0, see Review below). Replace superseded
 entries and use Git history for the old state. Keep project-wide rules and
 topic links in the hub; invoke the existing `tasks.py notes` check on hub
 edits rather than adding a hook or a new limit. Keep task Findings short
@@ -7595,3 +7598,18 @@ with OpenCode 2.4.4 and Copilot GPT-6.2 Sol. Both 15.0 and 15.1 replaced
 the old topic entry in one commit and closed the resumed investigation with
 cited evidence, a review line and no resume pointer. These two cases check
 that the shorter rules preserve behavior; they do not establish token savings.
+
+**Review** (2026-12-07, before merge). The cited cache data (over 99.8% of
+input reused after a standalone note commit) shows an immediate note costs
+little, so it does not argue for delaying the two triggers that catch what
+is not derivable; a session closed without a closeout would lose them. Both
+are kept immediate; batching applies to everything else. A live A/B on a
+scratch project (OpenCode 2.4.1, same prompt, a seeded stale test-command
+note and a test command the code does not explain, n=1 each): 15.0 made the
+stale note true by adding a `tests/__init__.py` path shim and left notes
+untouched (14 steps, 1.6k output tokens); 15.1 kept the code minimal,
+replaced the stale entry in place with the real command and its reason, and
+ran `tasks.py notes` (17 steps, 2.7k output tokens; the run was cut off by a
+provider credit limit before its `.ai` commit). Neither appended a
+contradicting entry. No token saving is shown either way.
+
