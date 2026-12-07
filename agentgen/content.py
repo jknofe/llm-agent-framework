@@ -402,6 +402,9 @@ def render_hook_ai_repo_clean() -> str:
 def render_hook_notes_session() -> str:
     return render.load("hooks/notes_session.py")
 
+def render_hook_context_watch() -> str:
+    return render.load("hooks/context_watch.py")
+
 def render_hook_reviewer_guard() -> str:
     return render.load("hooks/reviewer_guard.py")
 
@@ -502,6 +505,20 @@ def render_settings_json() -> str:
                         "type": "command",
                         "command": 'python3 "$CLAUDE_PROJECT_DIR/'
                                    '.claude/hooks/ai_repo_clean.py"',
+                    }
+                ],
+            }
+        ],
+        # The context watch (section 108): before a prompt, a reminder when
+        # the session has grown past the script's threshold. No extra turn.
+        "UserPromptSubmit": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": 'python3 "$CLAUDE_PROJECT_DIR/'
+                                   '.claude/hooks/context_watch.py"',
+                        "timeout": 15,
                     }
                 ],
             }

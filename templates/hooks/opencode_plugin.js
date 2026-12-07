@@ -6,6 +6,9 @@
 // a `command`. Exit 2 blocks it; a throw is how a hook refuses a tool call.
 // `session.hook("experimental.idle")`: ai_repo_clean.py checks `.ai` when a
 // session is about to go idle. A synthetic message keeps it working, once.
+// At the same idle, context_watch.py judges the size of the session's last
+// model call; above its threshold the plugin attaches its reminder as a
+// session instruction entry, which costs no extra turn (CONCEPT.md 108).
 //
 // A missing python3 or script passes: like the scripts, the bridge never
 // blocks work it could not judge.
@@ -67,6 +70,42 @@ export default {
       }
     })
 
+    // Sessions holding the context-watch entry. Put once when the session
+    // crosses the threshold, removed if it drops below (after a compaction).
+    const watched = new Set()
+    const contextWatch = async (sessionID) => {
+      const entry = ctx.session.instructions?.entry
+      if (typeof ctx.session.context !== "function") return
+      if (typeof entry?.put !== "function") return
+      let tokens = 0
+      try {
+        const messages = await ctx.session.context({ sessionID })
+        const last = [...(messages ?? [])].reverse().find((m) => m?.tokens)
+        const t = last?.tokens ?? {}
+        tokens = (t.input ?? 0) + (t.cache?.read ?? 0) + (t.cache?.write ?? 0)
+      } catch {
+        return
+      }
+      const result = run(directory, "context_watch.py", { context_tokens: tokens })
+      let text = ""
+      try {
+        text = JSON.parse(result.stdout)?.hookSpecificOutput?.additionalContext ?? ""
+      } catch {
+        return
+      }
+      try {
+        if (text && !watched.has(sessionID)) {
+          await entry.put({ sessionID, key: "llm-agent-context", value: text })
+          watched.add(sessionID)
+        } else if (!text && watched.has(sessionID)) {
+          await entry.remove({ sessionID, key: "llm-agent-context" })
+          watched.delete(sessionID)
+        }
+      } catch {
+        // A host without instruction entries: no watch, never a failure.
+      }
+    }
+
     // Sessions told about a dirty `.ai`: their next idle passes, so a repo
     // the agent cannot commit never traps the loop.
     const told = new Set()
@@ -77,6 +116,7 @@ export default {
       const session = await ctx.session.get({ sessionID })
       if (session.parentID) return
       if (await descendantBusy(ctx, sessionID, directory)) return
+      await contextWatch(sessionID)
       const result = run(directory, "ai_repo_clean.py", {
         cwd: directory,
         stop_hook_active: told.delete(sessionID),
