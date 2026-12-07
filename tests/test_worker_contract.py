@@ -113,8 +113,7 @@ def main():
         check("Delegate to the `worker` sub-agent" in flat
               and "read-only first if unsure of the fix" in flat
               and "after a context-watch note, any task over ~3 tool calls"
-              in flat
-              and "Issue independent reads and commands together" in flat,
+              in flat,
               f"{harness}: AGENTS.md routes heavy direct work to worker")
 
         # A model line survives a forced re-init, once, with the long body.

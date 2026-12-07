@@ -388,8 +388,12 @@ obedience:
   tells the agent once its session holds more than 120k tokens: every model
   call re-sends the whole session, so it writes durable notes, suggests a
   fresh session for the next unrelated topic, delegates larger tasks to the
-  `worker` and batches tool calls. It adds no turn. Copilot has no token
-  counts in its hooks and gets the `AGENTS.md` rule only.
+  `worker`. It adds no turn. On OpenCode it also acts: from 120k the
+  session switches to the `orchestrator` agent (it keeps the conversation
+  and notes, every change goes to the `worker`; Tab switches back), and
+  from 150k, at a turn end with `.ai` committed, the session is compacted
+  and returns to `build`. Claude Code gets the reminder only; Copilot has
+  no token counts in its hooks and gets the `AGENTS.md` rule only.
 - `git_guard.py` (before a shell command) blocks the two git guardrails at
   the shell: merging into the default branch (`git merge` while on it,
   `git push` targeting it, `gh pr merge`) and any commit whose message, or
