@@ -25,6 +25,8 @@ const mod = (await import(pathToFileURL(plugin).href)).default
 const hooks = {}
 const synthetic = []
 let sessions = []
+const entries = []
+let ctxTokens = { input: 5, cache: { read: 30000, write: 0 } }
 await mod.setup({
   location: { directory: root },
   tool: { hook: async (name, fn) => { hooks[name] = fn } },
@@ -34,6 +36,11 @@ await mod.setup({
       sessionID === "child" ? { parentID: "root" } : {},
     list: async () => ({ data: sessions }),
     synthetic: async (m) => { synthetic.push(m) },
+    context: async () => [{ type: "user" }, { type: "assistant", tokens: ctxTokens }, { type: "user" }],
+    instructions: { entry: {
+      put: async (e) => { entries.push(["put", e.key, e.value]) },
+      remove: async (e) => { entries.push(["remove", e.key]) },
+    } },
   },
 })
 const out = { hooks: Object.keys(hooks).sort() }
@@ -67,6 +74,16 @@ out.first = await idle("s1")
 out.text = synthetic[0]?.text ?? ""
 out.second = await idle("s1")
 out.third = await idle("s1")
+out.small = entries.length
+ctxTokens = { input: 10, cache: { read: 150000, write: 20000 } }
+await idle("s1")
+await idle("s1")
+out.big = entries.slice()
+await idle("child")
+out.child_entries = entries.length
+ctxTokens = { input: 10, cache: { read: 40000, write: 0 } }
+await idle("s1")
+out.after_compaction = entries.slice()
 console.log(JSON.stringify(out))
 """
 
@@ -128,6 +145,16 @@ def main():
         fail("the idle after the message did not pass, so the loop can trap")
     if out["third"] != 2:
         fail("a later turn end with .ai still dirty was not told again")
+    if out["small"] != 0:
+        fail(f"context watch fired below the threshold: {out['small']}")
+    big = out["big"]
+    if (len(big) != 1 or big[0][:2] != ["put", "llm-agent-context"]
+            or "170k" not in big[0][2]):
+        fail(f"context watch over the threshold: want one entry once, got {big}")
+    if out["child_entries"] != 1:
+        fail("a sub-agent's idle got a context-watch entry")
+    if out["after_compaction"][-1] != ["remove", "llm-agent-context"]:
+        fail(f"entry not removed below the threshold: {out['after_compaction']}")
 
     for msg in failures:
         print(f"FAIL: {msg}")

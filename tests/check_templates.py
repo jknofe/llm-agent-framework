@@ -83,7 +83,7 @@ def rendered_artifacts():
     for fn in ("render_tool_probe", "render_tool_tasks",
                "render_hook_ai_repo_clean", "render_hook_git_guard",
                "render_hook_reviewer_guard", "render_hook_notes_session",
-               "render_notes_stub"):
+               "render_hook_context_watch", "render_notes_stub"):
         out.append((fn, getattr(content, fn)()))
     return out
 
@@ -129,7 +129,7 @@ def check_unfilled():
 
 def check_python():
     for fn in ("render_tool_probe", "render_tool_tasks",
-               "render_hook_ai_repo_clean"):
+               "render_hook_ai_repo_clean", "render_hook_context_watch"):
         try:
             ast.parse(getattr(content, fn)())
         except SyntaxError as e:

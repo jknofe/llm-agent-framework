@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-12-07, v15.1.** The framework rests on four premises, stated in
+**State: 2026-12-07, v15.2.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -540,6 +540,16 @@ The `reviewer` has a third hook script on claude, `reviewer_guard.py`,
 declared in its own agent file and not in `settings.json`, so it runs only
 while the reviewer does (section 79).
 
+`context_watch.py` (section 108) tells the agent when its session has grown
+past 120k tokens, since every model call re-sends the whole session: write
+durable notes, run the next unrelated topic in a fresh session, delegate any
+task over about three tool calls to the `worker`, batch tool calls. Claude
+Code runs it on `UserPromptSubmit` (the transcript's last usage, returned as
+`additionalContext`); OpenCode's plugin runs it at a root session's idle with
+the last call's token count and attaches the text as a session instruction
+entry. Neither costs an extra turn. Copilot's hooks see no token counts, so
+it has the `AGENTS.md` rule only.
+
 Every harness overrides a turn-end block after a few consecutive passes and
 runs hooks only when the repository is the session's working directory, so
 the protocol text remains the guarantee the hooks merely back.
@@ -635,6 +645,11 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v15.2 (2026-12-07, spend tokens where the session is small, section 108.
+`context_watch.py` reminds a session past 120k tokens to note, hand off,
+delegate and batch; `AGENTS.md` asks for independent tool calls in one turn
+and delegates any task over ~3 tool calls after such a reminder.)
 
 v15.1 (2026-12-07, lean project memory and task findings, section 107.
 Batch durable notes, replace superseded entries, check the hub when it
@@ -7612,4 +7627,36 @@ replaced the stale entry in place with the real command and its reason, and
 ran `tasks.py notes` (17 steps, 2.7k output tokens; the run was cut off by a
 provider credit limit before its `.ai` commit). Neither appended a
 contradicting entry. No token saving is shown either way.
+
+## 108. Spend tokens where the session is small (2026-12-07, v15.2)
+
+**Observed.** The homeassistant "ESPHome device repo sync" session (OpenCode,
+`claude-agent/opus#high`): 12 user prompts, 106 model calls, 11.05M input
+tokens and 64k output. The context re-sent per call grew from 22k to 177k
+(median 100k); input per quarter of the calls was 1.17M, 2.30M, 3.09M and
+4.14M. 66 of 106 calls carried exactly one tool call. The framework's
+always-loaded text is about 2.8k tokens, 12% of a fresh call and 2% of one at
+150k. A 14.7/15.1 A/B forked from that session (3 tasks, n=1) found no
+delegation to the `worker` even for a fix-test-commit loop, and no
+difference in input (+1.4%): the framework's text is not where the tokens go;
+calls times context is.
+
+**Change.**
+
+- `templates/hooks/context_watch.py`: above 120,000 tokens of context it
+  returns a reminder (size, write notes per rule 1, fresh session for the next
+  unrelated topic, delegate tasks over ~3 tool calls to the `worker`, batch
+  tool calls) in Claude Code's `UserPromptSubmit` `additionalContext` shape.
+  Claude Code registers it in `.claude/settings.json`; the OpenCode plugin
+  calls it at a root session's idle with the last call's input plus cache
+  tokens from `session.context()` and puts the text as the session
+  instruction entry `llm-agent-context` (once; removed when a compaction
+  takes the session below the threshold). No extra turn on either. Copilot:
+  no token counts in its hooks, rule text only.
+- `AGENTS.md` Right-sizing: issue independent reads and commands together in
+  one turn; after a context-watch note, delegate any task over ~3 tool calls.
+  Copilot's render stays at 800 words.
+- Tests: `tests/test_context_watch.py` (threshold, transcript parsing, fail
+  open); `tests/test_opencode_plugin.py` (entry put once above, removed below,
+  never for a sub-agent); `tests/test_worker_contract.py` (the rule text).
 
