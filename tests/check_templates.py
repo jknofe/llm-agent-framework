@@ -79,6 +79,7 @@ def rendered_artifacts():
     out.append(("copilot hooks.json", content.render_copilot_hooks_json()))
     out.append(("opencode config", content.render_opencode_config()))
     out.append(("opencode reviewer", content.render_opencode_reviewer()))
+    out.append(("opencode orchestrator", content.render_opencode_orchestrator()))
     out.append(("opencode plugin", content.render_opencode_plugin()))
     for fn in ("render_tool_probe", "render_tool_tasks",
                "render_hook_ai_repo_clean", "render_hook_git_guard",

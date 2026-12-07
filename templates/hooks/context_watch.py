@@ -4,7 +4,7 @@
 Every model call re-sends the whole session, so a long session costs most
 per call (CONCEPT.md section 108). Above THRESHOLD tokens the agent gets a
 reminder: write durable notes, run the next unrelated topic in a fresh
-session, delegate larger work to the `worker` sub-agent, batch tool calls.
+session, delegate larger work to the `worker` sub-agent.
 
 Input on stdin, one of:
 - `{"context_tokens": <n>}` from the OpenCode plugin, which reads the token
@@ -17,6 +17,13 @@ reads too: `{"hookSpecificOutput": {..., "additionalContext": <text>}}`
 above the threshold, `{}` below it. Copilot's hooks see no token counts, so
 it has no context watch.
 
+For OpenCode (`context_tokens` given) the output also carries the plugin's
+two actions (section 109): `orchestrate` from THRESHOLD on, which switches
+the session to the `orchestrator` agent, and `compact` from COMPACT_AT on
+when `.ai` has nothing uncommitted, so the notes are safe before the
+history is summarized. Claude Code's hooks can neither switch an agent nor
+compact, so it gets the reminder only.
+
 Fails open: any error prints `{}` and exits 0.
 """
 import json
@@ -24,6 +31,7 @@ import os
 import sys
 
 THRESHOLD = 120_000
+COMPACT_AT = 150_000
 TAIL_BYTES = 2_000_000
 
 REMINDER = (
@@ -31,9 +39,29 @@ REMINDER = (
     "call re-sends all of it. Write durable notes now (AGENTS.md rule 1). "
     "Tell the user to run the next unrelated topic in a fresh session. "
     "Delegate any task needing more than about three tool calls to the "
-    "`worker` sub-agent with a self-contained brief. Issue independent tool "
-    "calls together in one turn."
+    "`worker` sub-agent with a self-contained brief."
 )
+
+
+ORCHESTRATOR = (
+    "Context watch: this session holds about {k}k tokens, and every model "
+    "call re-sends all of it. It now runs as the `orchestrator`: keep the "
+    "conversation, decisions and notes here, and send every change or "
+    "command to the `worker` sub-agent, one self-contained brief per task. "
+    "Tell the user to run the next unrelated topic in a fresh session."
+)
+
+
+def ai_clean(cwd):
+    """True when `.ai` is a repo with nothing uncommitted."""
+    import subprocess
+    try:
+        r = subprocess.run(["git", "-C", os.path.join(cwd or ".", ".ai"),
+                            "status", "--porcelain"],
+                           capture_output=True, text=True, timeout=10)
+    except Exception:
+        return False
+    return r.returncode == 0 and not r.stdout.strip()
 
 
 def transcript_tokens(path):
@@ -59,8 +87,10 @@ def transcript_tokens(path):
 
 
 def main():
+    data, opencode = {}, False
     try:
         data = json.load(sys.stdin)
+        opencode = data.get("context_tokens") is not None
         tokens = data.get("context_tokens")
         if tokens is None and data.get("transcript_path"):
             tokens = transcript_tokens(data["transcript_path"])
@@ -70,10 +100,14 @@ def main():
     if tokens < THRESHOLD:
         print("{}")
         return
-    print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "UserPromptSubmit",
-        "additionalContext": REMINDER.format(k=round(tokens / 1000)),
-    }}))
+    text = (ORCHESTRATOR if opencode else REMINDER).format(
+        k=round(tokens / 1000))
+    out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                  "additionalContext": text}}
+    if opencode:
+        out["orchestrate"] = True
+        out["compact"] = tokens >= COMPACT_AT and ai_clean(data.get("cwd"))
+    print(json.dumps(out))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-12-07, v15.2.** The framework rests on four premises, stated in
+**State: 2026-12-07, v15.3.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -550,6 +550,14 @@ the last call's token count and attaches the text as a session instruction
 entry. Neither costs an extra turn. Copilot's hooks see no token counts, so
 it has the `AGENTS.md` rule only.
 
+On OpenCode the watch also acts (section 109): from 120k the plugin switches
+a `build` session to the primary agent `orchestrator`, which keeps the
+conversation and notes but may not edit outside `.ai/` or run changing
+commands, so every change goes to the `worker`; from 150k, at a turn end
+with `.ai` committed, it compacts the session; once the session is small
+again it switches back to `build`. Claude Code's hooks can neither switch an
+agent nor compact, so there the watch stays a reminder.
+
 Every harness overrides a turn-end block after a few consecutive passes and
 runs hooks only when the repository is the session's working directory, so
 the protocol text remains the guarantee the hooks merely back.
@@ -645,6 +653,12 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v15.3 (2026-12-07, a long OpenCode session orchestrates and compacts,
+section 109. From 120k the session runs as the `orchestrator` agent and
+delegates every change; from 150k with `.ai` committed it is compacted;
+small again, it returns to `build`. The batching sentence of 15.2 is gone,
+measured without effect.)
 
 v15.2 (2026-12-07, spend tokens where the session is small, section 108.
 `context_watch.py` reminds a session past 120k tokens to note, hand off,
@@ -7691,3 +7705,39 @@ session as the reminder advises. Input includes cache reads and writes.
 So the reminder pays when it is followed: a fresh session for the next topic
 halves the input of these three tasks. Delegation inside a long session is a
 modest gain, and the batching sentence earned nothing measurable here.
+
+## 109. A long OpenCode session orchestrates and compacts (2026-12-07, v15.3)
+
+**Source.** Section 108's measurement: in the same long session 15.2's
+reminder moved opus input by 6.5%, because each delegation still cost the
+parent four to seven calls at about 180k; its best run (two parent calls)
+used 382k where 15.1 used 929k. Continuing in a fresh session cut input by
+49%, but only when the user follows the advice. The owner asked for the
+framework to do both itself.
+
+**Change.**
+
+- `templates/agents/orchestrator.md`, rendered by
+  `render_opencode_orchestrator()` to `.opencode/agents/orchestrator.md`: a
+  primary agent with no `model:` line. Edits are denied except under
+  `.ai/`; shell is denied except the reviewer's read-only commands, their
+  `git -C <repo>` forms, `git -C .ai` and `tasks.py`. Not default-deny, so
+  the user's skills and MCP servers stay. Its body: keep the conversation,
+  decisions and notes; one `worker` brief per task; check the result from
+  the diff; the user can switch back.
+- `context_watch.py`, OpenCode path: the reminder names the orchestrator;
+  `orchestrate` from 120k, `compact` from 150k when `git -C .ai status` is
+  clean. Claude Code's path is unchanged (its hooks can neither switch an
+  agent nor compact); Copilot has no token counts.
+- The plugin: at a root session's idle, `compact` wins (`session.compact`,
+  and the next idle is skipped because it may still report the old size);
+  else it puts the entry once and switches a `build` session to
+  `orchestrator` once (`session.switchAgent`); a session back under 120k
+  loses the entry and is switched back to `build` if the plugin switched it.
+- `AGENTS.md`: the batching sentence of 15.2 removed (section 108 measured
+  no effect).
+- Tests: `test_context_watch.py` (orchestrate and compact thresholds, a
+  dirty `.ai` blocks compaction, the orchestrator's permissions),
+  `test_opencode_plugin.py` (switch once, no compaction while `.ai` is
+  dirty, one compaction once clean, the guard, the way back).
+
