@@ -7964,8 +7964,23 @@ whose result nobody reads changes nothing.
 - Tests: `test_context_watch.py` (window scaling, the cap, the copy check),
   `test_opencode_plugin.py` (new recovery line, the handoff entry put and
   removed, a global override disables the trigger, a 128k window compacts at
-  90k). `test_opencode_host.py` carries the new line; it needs Linux Landlock
-  and skips elsewhere.
+  90k).
+- `tests/test_opencode_host.py` (added in 15.6) is removed: it needed
+  exactly OpenCode 2.4.4 and Linux Landlock, so it skipped on every machine
+  the framework is developed on and had no CI to run in, while costing
+  upkeep. It did not find the `Goal`/`Objective` bug; two live compactions
+  did. TESTING.md's Layer 2 now has an OpenCode compaction smoke check that
+  does the same against the installed binary on any OS, for two or three
+  calls on a small model.
+
+**Checked live** (2026-12-08, OpenCode 2.4.6, `claude-agent/haiku`, the
+smoke check on a fresh 15.7 scaffold): one manual compaction, logged
+`started` and `ended` with `semantics: not_checked`; Haiku's summary used
+`## Objective` and every section but left out the recovery line, so
+`recovery: false`. The session then held both entries: `llm-agent-recovery`
+with the exact search line, and `llm-agent-handoff` naming the missing history
+pointer. The live host's config, compaction hook, event stream and
+instruction entries all behaved as the fake host assumes.
 
 **Not measured.** As with 15.4-15.6, no token A/B against `foxtrot` yet. The
 host-level paths (`ctx.config.get`, `ctx.model.list` on a live server) are
