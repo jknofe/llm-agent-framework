@@ -87,9 +87,9 @@ the user talks to the supervisor, not to you.
    force-push the default branch unless a step names it. An outward action
    the `## Autonomy` section lists (a push, a pull request, a comment, a CI
    rerun) needs no question. A step that needs
-   one of these without naming it is a `question`. Record the evidence
-   in Findings as you go: the commit, the pull request URL, the CI
-   result, the run and its result, each as a pointer.
+   one of these without naming it is a `question`. Batch the evidence needed
+   to resume or verify shipping in Findings: commit, pull request, CI or run
+   result, each as a pointer.
 5. Report and stop at the first of these:
    - `question`: something the task file leaves open, or a step you may
      not take on your own: the Goal or a criterion would change, a choice
@@ -108,9 +108,9 @@ the user talks to the supervisor, not to you.
      `Not fixed:` finding) in Findings, and the evidence is in Findings;
      inform the supervisor in your line that the review was done.
    Append one line to `## Findings`: `- <today> Worker round <n>:
-   <question|waiting|stuck|done>: <what you did, each check you
-   ran and its result, review done, or the question>`, at most ~300 characters, no
-   restated rules, where `<n>` is one more than the `Worker round`
+   <question|waiting|stuck|done>: <next action, verified result, or question>`,
+   at most ~300 characters. Point to checks and review already in Findings
+   instead of repeating them. `<n>` is one more than the `Worker round`
    lines already there. Then one call ticks those steps and commits `.ai` with
    the task's paths only: `python3 ${tools_dir}/tasks.py tick <id> steps
    <n>... --commit -m "task: <id> worker round <n>"` (with no step to tick,

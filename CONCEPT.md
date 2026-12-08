@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-12-02, v15.0.** The framework rests on four premises, stated in
+**State: 2026-12-07, v15.1.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -31,10 +31,10 @@ with and the tools it requires or forbids.
 **Pillar 2. An opt-in plan-and-do path for any task, whose value is the plan
 shown in advance.** `/task create` writes down what the agent intends before
 any work is done, so a human can redirect it; `/task do` works the plan,
-records findings as they happen, and reviews the result against the task's
-done-when criteria. A task is a code change, a bug, an investigation or a
-test; what counts as done depends on which. The user starts it. By default
-the agent just does the task.
+records findings needed to resume or verify the work, and reviews the result
+against the task's done-when criteria. A task is a code change, a bug, an
+investigation or a test; what counts as done depends on which. The user
+starts it. By default the agent just does the task.
 
 **Property 3. One command set on three harnesses.** Three commands, identical
 names and bodies on Claude Code, Copilot and OpenCode. No command's name depends
@@ -65,13 +65,13 @@ An overview does not help an agent find anything (Part II, ETH round), and
 writing one costs on every session that loads it.
 
 ### Where it lives
-- `.ai/notes.md`, the hub. Appended, telegraphic. Read at the start of a
-  session: by the agent on Copilot; put into the context on Claude Code by a
+- `.ai/notes.md`, the hub. Keep project-wide rules and one-line topic links
+  here. Copilot reads it at session start. Claude Code loads it through a
   SessionStart hook (section 83), so it is also there after a compaction,
-  capped at 100 lines and 8,000 bytes, and on OpenCode by the `instructions`
-  key of its config (section 86), whole and uncapped.
+  capped at 100 lines and 8,000 bytes. OpenCode loads it whole through
+  `instructions` in its config (section 86).
 - `.ai/notes/<topic>.md`, optional leaves, each linked from the hub with a
-  one-line pointer. Split only once the hub passes one to two screens. A
+  one-line pointer. Move details out of the hub when its size check warns. A
   leaf about one directory or file pattern may start with a `paths:`
   frontmatter of quoted globs; Claude Code then loads it when a matching
   file is read or edited, through a gitignored symlink under
@@ -101,14 +101,16 @@ Notes go stale and nothing else checks them, so `tasks.py notes` does, by
 script and never by the agent (section 82): the hub over a size cap, a
 cited repository path that no longer exists, a dead leaf link, an unlinked
 leaf. The flags close the `/task list` output; nothing is added to any
-always-loaded file.
+always-loaded file. Run the check when editing the hub. If it exceeds 100
+lines or 8,000 bytes, move topic details to linked leaves without losing
+information. OpenCode still loads the hub whole; the check is a warning.
 
-Between explores, notes grow on correction: when the user corrects the agent,
-or a check fails for a reason the code does not explain, the agent records it
-before moving on. A correction is the cheapest signal that something was not
-derivable from the repository, and a gotcha noted at the moment it bit is the
-only kind that is still accurate. Without this rule the notes hold only what
-`/explore` asked about.
+Between explores, batch durable notes at a handoff, blocker, or closeout.
+Keep the decision, reason and evidence pointer. Replace superseded entries
+and keep routine progress in the conversation. A user correction, or a check
+that fails for a reason the code does not explain, is recorded at once, before
+moving on: it is the cheapest signal that something was not derivable, and a
+gotcha noted when it bit is the accurate kind (section 107).
 
 ## Pillar 2: the opt-in plan-and-do path
 
@@ -165,8 +167,9 @@ full suite is not the framework's: CI on a push or the owner's run on the
 target covers it (section 75). For bugs and investigations the steps are hypotheses,
 each with how to confirm or rule it out, and the plan is expected to change.
 
-`/task do <id>` works the steps, appends each finding to the task file as it
-happens, and re-plans in the file when a result invalidates the plan: a
+`/task do <id>` works the steps and batches blockers, decisions, plan
+changes and verified evidence in Findings before review, reporting or handoff.
+Record and commit immediately when a finding changes the plan: a
 hypothesis ruled out is struck with its evidence, not silently abandoned. A
 change to the Goal or a done-when criterion goes back to the user. It ends
 with a review sized to the result (inline only when the diff and the
@@ -175,8 +178,9 @@ otherwise) that
 checks a diff against the criteria and an Outcome against its evidence
 (every file-and-line citation opened and confirmed), and
 leaves one line in Findings naming the review that ran. It sets `done` only
-with every done-when criterion ticked, then distills what the repository
-cannot state into `.ai/notes.md`.
+with every done-when criterion ticked. At closeout, save only knowledge
+that will help on future tasks and point to task evidence instead of
+copying Findings or Outcome.
 
 Since 11.0 `/task do` splits into two roles, after Google's
 Elephant-Goldfish Model (section 50); since 11.3 the worker does the whole
@@ -378,8 +382,8 @@ follows the same rule: always the harness's sub-agent (section 106).
 
 ## Property 4: bounded own footprint
 
-- `AGENTS.md` before the generated section: 681 words on claude, 679 on
-  opencode, 797 on copilot, where the balance is that harness's own CLI note.
+- `AGENTS.md` before the generated section: under the same 800-word limit
+  on all three harnesses. Copilot's CLI note accounts for the difference.
   `check_templates` fails above 800 (650 until 12.10, raised for the test
   rule of section 72; 700 until 14.2, raised for the smallest-change rule of
   section 97; 730 until 15.0, raised for the delegated direct-brief rule of
@@ -631,6 +635,10 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v15.1 (2026-12-07, lean project memory and task findings, section 107.
+Batch durable notes, replace superseded entries, check the hub when it
+changes, and keep only findings needed to resume or verify a task.)
 
 v15.0 (2026-12-02, delegated direct work on a dual-mode worker, section 105.
 Adds a middle lane between in-session direct work and `/task`: `AGENTS.md`
@@ -7561,3 +7569,47 @@ update body, and a test of tab start flags.
   Part II and Part III say "terminal tab" or "terminal multiplexer" where
   their evidence needs it. The removed code is in git history at
   `fb375bc`.
+
+## 107. Write notes at handoff; keep findings resumable (2026-12-07, v15.1)
+
+**Observed.** Dec 3-7, the Cleaning and BEGROBCI Elephant sessions made
+31 and 11 note commits respectively, each across two files. The main
+Cleaning topic leaf grew from 642 to 2,096 words while its always-loaded
+21 KB hub grew by only 34 words. Several notes preserved intermediate
+states already superseded by later entries. The next calls after standalone
+note patches reused over 99.8% of input from cache in both sessions. There
+were no task-file commits in this window. In the Nov 25-Dec 2 sessions,
+task-related reads, writes and commands accounted for roughly 31% and 26%
+of visible tool payload bytes. These figures are not billed tokens.
+
+**Change.** Batch durable notes at a handoff, blocker, or closeout. Record
+a user correction, or a check that fails for a reason the code does not
+explain, at once, before moving on (kept from 15.0, see Review below). Replace superseded
+entries and use Git history for the old state. Keep project-wide rules and
+topic links in the hub; invoke the existing `tasks.py notes` check on hub
+edits rather than adding a hook or a new limit. Keep task Findings short
+enough to resume and verify, batch evidence pointers before review or handoff,
+and retain the immediate commit for a changed plan and the existing review
+and handoff records. Keep routine progress in conversation and avoid copying
+Findings and Outcome into project notes.
+
+**Checked.** Ran TC-E4 and the TC-D1 resume case on Satty at `f578432`
+with OpenCode 2.4.4 and Copilot GPT-6.2 Sol. Both 15.0 and 15.1 replaced
+the old topic entry in one commit and closed the resumed investigation with
+cited evidence, a review line and no resume pointer. These two cases check
+that the shorter rules preserve behavior; they do not establish token savings.
+
+**Review** (2026-12-07, before merge). The cited cache data (over 99.8% of
+input reused after a standalone note commit) shows an immediate note costs
+little, so it does not argue for delaying the two triggers that catch what
+is not derivable; a session closed without a closeout would lose them. Both
+are kept immediate; batching applies to everything else. A live A/B on a
+scratch project (OpenCode 2.4.1, same prompt, a seeded stale test-command
+note and a test command the code does not explain, n=1 each): 15.0 made the
+stale note true by adding a `tests/__init__.py` path shim and left notes
+untouched (14 steps, 1.6k output tokens); 15.1 kept the code minimal,
+replaced the stale entry in place with the real command and its reason, and
+ran `tasks.py notes` (17 steps, 2.7k output tokens; the run was cut off by a
+provider credit limit before its `.ai` commit). Neither appended a
+contradicting entry. No token saving is shown either way.
+

@@ -11,20 +11,19 @@ session that works a task itself instead of handing it to a worker. Both roles w
    the review gate (step 5): before its first commit, before a push of
    code changed since the last review, and before finishing on unreviewed
    host changes, review the uncommitted diff.
-2. Record findings as they happen, not at the end: append each to
-   `## Findings`, dated, telegraphic, one line of at most ~200
-   characters: the claim and one pointer to its evidence (file and line,
-   a command and its result line, a URL), never the evidence itself.
-   Group checks of the same kind in one line (`checks: yamllint,
-   xmllint, bash -n OK`). Evidence too long for that (a list of
-   commands, a log, a summary of a document read) goes into
-   `.ai/tasks/<id>/evidence.md`, and the finding points at it; often it
-   is not worth keeping at all. Do not restate a rule, or what you did
-   not do (`no merge, no push`): the rules hold without it.
+2. Keep `## Findings` usable for resume and review. Record blockers, decisions,
+   plan changes, and verified results needed to check the steps or the Outcome.
+   Write a dated line of at most ~200 characters per finding: the claim and an
+   evidence pointer (file and line, command and result line, or URL). Group
+   related checks on one line. Keep longer evidence in `.ai/tasks/<id>/evidence.md`
+   only when the reviewer or next session needs it and no existing pointer suffices.
+   Leave routine progress and superseded hypotheses in the conversation unless
+   they explain a recorded decision. Keep still-valid findings and correct
+   stale ones in place. Batch findings before review, a report,
+   or handoff. Record and commit a finding immediately if it changes the plan.
    `tasks.py` flags a Findings line over 300 characters, except a
    `Supervisor round` line: a correction stays as long as it must to be
-   exact. A finding the file does not hold is lost at the next session. Commit `.ai` after each finding that changes the
-   direction of the task.
+   exact.
 3. Re-plan openly. When a result invalidates the plan (a hypothesis is
    ruled out, a new lead appears, a scenario cannot run), edit `##
    Steps`: mark the dead step `- [x] ~~H1~~ ruled out: <evidence>`, add
