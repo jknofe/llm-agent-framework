@@ -138,8 +138,9 @@ file list retires nothing and prints what to remove by hand.
    self-contained brief and zero `/task` ceremony (using a read-only
    investigation brief first if the exact fix is not yet known). Either way,
    the agent makes the smallest complete change, runs covering tests and lint,
-   notes anything durable in `.ai/notes.md`, and commits `.ai`. This is the
-   default path for every task.
+   and saves durable project knowledge at handoffs, blockers, or closeout.
+   Routine progress stays in the conversation. This is the default path
+   for every task.
 3. **Opt in to a plan** when you want a task written down and reviewed:
    `/task create BUG-7 Nav goal lost after reboot` asks you for its type
    (`change`, `bug`, `investigation`, `test`) unless you named it, and
@@ -158,8 +159,9 @@ file list retires nothing and prints what to remove by hand.
    script checks whether BUG-7 exists and picks create or do, and asks
    first if a similar id is already there. An investigation is planned and
    worked in one go, with no questions after the type. Anything else waits
-   for you: `/task do BUG-7`, in the same session or a later one, works it, appends findings with their evidence
-   as they happen, re-plans in the file when a hypothesis dies, and ends
+   for you: `/task do BUG-7`, in the same session or a later one, works it,
+   records findings needed to resume or verify the work, re-plans in the
+   file when a hypothesis dies, and ends
    with a fresh-context review (the `reviewer` subagent where the harness
    has one): a diff against the criteria, an outcome against its evidence.
    The work itself, through to the pull request, goes to a
@@ -167,8 +169,9 @@ file list retires nothing and prints what to remove by hand.
    file; the session you talk to reviews, answers and decides for you (see
    [Supervised workers](#supervised-workers)). `/task do BUG-7 inline`
    keeps the work in your session.
-   Findings the repository cannot state go into `notes.md`. The agent never
-   starts a task plan on its own.
+   Findings that will help with future work can go in project notes as a
+   short decision or gotcha with an evidence link. The agent never starts
+   a task plan on its own.
 4. **See where things stand**: `/task list` prints every live task as
    one table (type, status, steps and criteria checked, last update),
    read-only, and flags stale, blocked and half-done tasks below it.
@@ -342,8 +345,9 @@ obedience:
   leaf no hub line links. One short line per finding; nothing and exit 0 when
   clean, exit 1 otherwise. It is deliberately quiet: only plain relative
   file paths are checked, and a line that says a path was removed or is
-  planned is skipped. The same lines close the `/task list` output when
-  there are any.
+  planned is skipped. The agent runs it when it edits the hub and responds
+  to size warnings by moving topic details to linked leaves. The same
+  warnings appear in `/task list`.
 - **Path-scoped leaves (Claude Code).** A leaf `.ai/notes/<topic>.md` about
   one directory or file pattern may start with a frontmatter
   (`---`, `paths:`, one `  - "src/api/**"` line per quoted glob, `---`),

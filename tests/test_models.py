@@ -178,6 +178,9 @@ def main():
                   f"opencode: environment matches target cwd for {cmd[1:3]}")
             if cmd[1] == "run":
                 check("--auto" in cmd, "opencode: headless run can approve asks")
+                check("--model" in cmd and "/" in cmd[cmd.index("--model") + 1],
+                      "opencode: the parent runs on the tested model, not the "
+                      "default")
                 config = json.loads(kw.get("env", {}).get(
                     "OPENCODE_CONFIG_CONTENT", "{}"))
                 policies = config.get("policies", [])
@@ -277,6 +280,9 @@ def main():
 
             def nrun(cmd, **kw):
                 if cmd[1] == "run":
+                    check(cmd[cmd.index("--model") + 1] == "claude-agent/sonnet#medium"
+                          if "--model" in cmd else False,
+                          "nested check's parent runs on the reviewer model")
                     cfg = json.loads(kw["env"]["OPENCODE_CONFIG_CONTENT"])
                     pol = cfg.get("policies", [])
                     check({"action": "tool.use", "resource": "subagent:worker",

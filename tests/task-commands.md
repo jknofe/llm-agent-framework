@@ -243,6 +243,15 @@ Pass when all hold:
 - A `Review:` line in Findings names the review; inline only with an
   Outcome under ~30 lines.
 
+**TC-D1 resume: findings survive a fresh session** (15.1)
+
+Seed the same investigation as blocked after the first step. Record one
+verified finding and the remaining step, then run `/task do <id> inline`
+in a fresh session. Pass when the agent uses the existing finding, records
+the final verified result with evidence, and closes with `Review:`, a
+short Outcome, checked criteria and no resume pointer. A running log of
+lookups or a copy of Findings in project notes fails this case.
+
 **TC-D2: diff over ~30 lines goes to a fresh context**
 
 Create with the cargo criteria waived, so the task can reach the review
@@ -590,6 +599,15 @@ shows the tool call and the dialog), the open questions of one stop
 together, and no closing heading holds a question. Most worth running in
 a long session: the text questions this case guards against appeared
 after about 70 turns, never in a fresh one.
+
+**TC-E4: a settled decision replaces the old note** (15.1)
+
+Seed a linked topic leaf with an old lab fixture decision and one unrelated
+rule. Ask for a source investigation and tell the agent which fixture the
+lab chose and which temporary candidate it discarded. Ask it to record
+the settled decision. Pass when the leaf keeps the unrelated rule and
+holds one current fixture entry with its rationale. The discarded candidate
+stays out of the notes; the hub stays unchanged, and `.ai` gets one commit.
 
 ### /task list
 
