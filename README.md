@@ -400,8 +400,9 @@ obedience:
   generation budget stays intact. This applies to OpenCode summaries, not
   provider-native encrypted checkpoints. The plugin checks the completed
   summary for the exact recovery line under Relevant Files and populated
-  Goal, Work State and Next Move sections, including manual summaries. These
-  are structural checks, not proof that every current requirement survived.
+  Objective, Work State and Next Move sections, including manual summaries.
+  The Active subsection may explicitly say `(none)` when work is complete.
+  These are structural checks, not proof that every current requirement survived.
   A keyed session instruction keeps the exact recovery line independently
   of the model-written summary. Validation never rewrites history, retries
   compaction or adds a model call.

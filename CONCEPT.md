@@ -452,8 +452,9 @@ here, before the template changes.
 Keep the 150k safe-idle trigger. Ask for current work, including work without
 a task file, and the exact recovery reference. Keep one small transcript
 locator in a keyed session instruction; it is not a codebase summary.
-Validate completed lean handoffs structurally, including manual summaries;
-never claim semantic completeness, rewrite history or add a model call.
+Validate completed lean handoffs structurally, including manual summaries.
+Use OpenCode's Objective heading and accept an explicit `(none)` for no active
+work; never claim semantic completeness, rewrite history or add a model call.
 Log decisions, admission and actual started, ended and failed events with
 timestamps, IDs, tokens and validation flags only. Omit conversation text and
 provider error messages. Keep bounded rotating logs in Git metadata so they
@@ -671,6 +672,9 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v15.6 (2026-12-08, align OpenCode handoff validation, section 112. Use the
+host's Objective heading and recognize explicitly absent active work.)
 
 v15.5 (2026-12-08, observe OpenCode handoffs, section 111. Validates the
 recovery reference and current-work structure after summary completion,
@@ -7863,3 +7867,22 @@ have no equivalent verified summary outcome API and keep their current hooks.
 handoffs, native checkpoints, admission versus outcome, failed requests,
 content exclusion, log rotation and a clean `.ai` after logging. No live
 provider calls or user-session compactions were run for this revision.
+
+## 112. Align OpenCode handoff validation (2026-12-08, v15.6)
+
+**Observed.** Two live manual compactions of an isolated copy of a Cleaning
+session used OpenCode 2.4.4's `Objective` heading, not `Goal`. Both preserved
+the latest ask, but only the second included the requested recovery line.
+The recovery instruction entry survived both. The second summary also called
+finished consolidation active, which structural checks cannot detect.
+Copilot Auto routing returned HTTP 400; the session continued on a fallback.
+
+**Change.** Ask for and validate `Objective` instead of `Goal`. An explicit
+`(none)` in the Active subsection is valid when no work remains. Keep the
+existing `goal` log field, recovery entry, 150k trigger and content-free logs.
+The validator still reports structure only; it cannot judge the task's state.
+
+**Checked.** The offline real-host test exercises the 2.4.4 adapter and
+compaction events with outbound TCP denied and no provider call. The plugin
+test covers Objective, a completed task with no active work, missing sections
+and the exact recovery line.

@@ -157,10 +157,13 @@ await idle("s1")
 await idle("s1")
 out.guard = actions.slice()
 await emit("session.compaction.started", { sessionID: "s1", reason: "manual", inputID: requested.at(-1).id })
-const valid = "## Goal\n- Current change\n## Work State\n### Active\n- Implement it\n## Next Move\n1. Test it\n## Relevant Files\n- Full history (read-only): `opencode session export s1`"
+const valid = "## Objective\n- Current change\n## Work State\n### Active\n- Implement it\n## Next Move\n1. Test it\n## Relevant Files\n- Full history (read-only): `opencode session export s1`"
 await emit("session.compaction.ended", { sessionID: "s1", reason: "manual", text: valid, tokens: { input: 150000 } })
+const completed = valid.replace("export s1", "export completed").replace("- Implement it", "- (none)")
+await emit("session.compaction.ended", { sessionID: "completed", reason: "manual", text: completed })
+await emit("session.compaction.ended", { sessionID: "legacy", reason: "manual", text: valid.replace("export s1", "export legacy").replace("## Objective", "## Goal") })
 await emit("session.compaction.started", { sessionID: "manual", reason: "manual", inputID: "msg_manual" })
-await emit("session.compaction.ended", { sessionID: "manual", reason: "manual", text: "## Relevant Files\n- Full history (read-only): `opencode session export WRONG`\n## Goal\n(none)\n## Work State\n### Active\n\n## Next Move\n[placeholder]" })
+await emit("session.compaction.ended", { sessionID: "manual", reason: "manual", text: "## Relevant Files\n- Full history (read-only): `opencode session export WRONG`\n## Objective\n(none)\n## Work State\n### Active\n\n## Next Move\n[placeholder]" })
 await emit("session.compaction.started", { sessionID: "manual", reason: "manual", inputID: "msg_failure" })
 await emit("session.compaction.failed", { sessionID: "manual", reason: "manual", error: { type: "compaction.failed", message: "PRIVATE_API_KEY" } })
 await emit("session.compaction.ended", { sessionID: "native", reason: "manual", text: "PRIVATE_SUMMARY", native: { messages: [] } })
@@ -287,7 +290,8 @@ def main():
     handoff = out["handoff"]
     prompt = handoff["system"][0]["text"]
     if ("opencode session export ses_full_history" not in prompt
-            or "## Relevant Files" not in prompt or "latest substantive user ask" not in prompt
+            or "## Objective" not in prompt or "## Relevant Files" not in prompt
+            or "latest substantive user ask" not in prompt or "Do not call tools" not in prompt
             or handoff["messages"] != [{"role": "user", "content": handoff["system"]}]
             or handoff["options"] != {"maxTokens": 32000} or "result" in handoff):
         fail(f"lean prompt should augment the native summary request: {handoff}")
@@ -301,12 +305,16 @@ def main():
     if (ended[0]["source"] != "framework" or not all(ended[0]["validation"][k] for k in ("recovery", "goal", "workState", "active", "nextMove"))
             or ended[0]["validation"]["semantics"] != "not_checked"):
         fail(f"framework outcome not validated: {ended[0]}")
-    if ended[1]["source"] != "unattributed_manual" or any(ended[1]["validation"][k] for k in ("recovery", "goal", "workState", "active", "nextMove")):
-        fail(f"malformed manual handoff not rejected: {ended[1]}")
-    if ended[2]["validation"] != {"semantics": "native_checkpoint_not_checked"}:
-        fail(f"native checkpoint incorrectly validated: {ended[2]}")
-    if ended[3]["validation"] != {"semantics": "custom_policy_not_checked"}:
-        fail(f"custom policy incorrectly validated: {ended[3]}")
+    if not all(ended[1]["validation"][k] for k in ("recovery", "goal", "workState", "active", "nextMove")):
+        fail(f"completed handoff with no active work not validated: {ended[1]}")
+    if ended[2]["validation"]["goal"] or not ended[2]["validation"]["recovery"]:
+        fail(f"missing Objective not detected: {ended[2]}")
+    if ended[3]["source"] != "unattributed_manual" or any(ended[3]["validation"][k] for k in ("recovery", "goal", "workState", "active", "nextMove")):
+        fail(f"malformed manual handoff not rejected: {ended[3]}")
+    if ended[4]["validation"] != {"semantics": "native_checkpoint_not_checked"}:
+        fail(f"native checkpoint incorrectly validated: {ended[4]}")
+    if ended[5]["validation"] != {"semantics": "custom_policy_not_checked"}:
+        fail(f"custom policy incorrectly validated: {ended[5]}")
     if (out["aiCleanAfterLogs"] or out["rotated"] != 262144 or out["failedRequests"] != 2
             or "PRIVATE" in json.dumps(logs) or "private-provider-error" in json.dumps(logs)
             or any("timestamp" not in r for r in logs)

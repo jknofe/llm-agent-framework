@@ -37,7 +37,7 @@ function compactHandoff(event) {
     "Keep the current ask, still-applicable constraints, last verified result, and next action or open question.",
     "Include the latest user corrections and the assistant's latest substantive progress, not just older task state.",
     "An active task file is relevant only if it belongs to the current work. The current work may be inline planning, a fix, or a question.",
-    "Under ## Goal state the current ask. Under ## Work State report current active, completed or blocked work. Under ## Next Move state the next action or that nothing remains.",
+    "Under ## Objective state the current ask. Under ## Work State report current active, completed or blocked work; say (none) when there is no active work. Under ## Next Move state the next action or that nothing remains.",
     "Omit completed or unrelated prior threads and facts recoverable from project notes or task files. Link only files needed to continue.",
     "Aim for 1,000–2,000 visible tokens if needed, shorter when enough. Use OpenCode's required headings and omit inapplicable sections.",
     "Under ## Relevant Files, copy this recovery line exactly, even if there are no files. This is a required recovery reference, not session setup to omit:",
@@ -61,13 +61,14 @@ function validateHandoff(text, sessionID) {
   const populated = (lines) => lines.some((line) =>
     line.trim() && !/^###?\s/.test(line) && !/^[-*\s]*(\(none\)|\[.*\])\s*$/i.test(line))
   const meaningful = (name) => populated(sections.get(name) ?? [])
+  const explicitNone = (lines) => lines.some((line) => /^\s*[-*]?\s*\(none\)\s*$/i.test(line))
   const active = (sections.get("## Work State") ?? []).join("\n")
     .split(/^### Active[ \t]*$/m)[1]?.split(/^### /m)[0] ?? ""
   return {
     recovery: (sections.get("## Relevant Files") ?? []).includes(recoveryLine(sessionID)),
-    goal: meaningful("## Goal"),
-    workState: meaningful("## Work State"),
-    active: populated(active.split("\n")),
+    goal: meaningful("## Objective"),
+    workState: meaningful("## Work State") || explicitNone(sections.get("## Work State") ?? []),
+    active: populated(active.split("\n")) || explicitNone(active.split("\n")),
     nextMove: meaningful("## Next Move"),
     semantics: "not_checked",
   }

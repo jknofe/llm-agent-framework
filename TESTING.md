@@ -25,6 +25,7 @@ themselves.
    python3 tests/test_worker_contract.py
    python3 tests/test_opencode_config.py
    python3 tests/test_opencode_plugin.py
+   python3 tests/test_opencode_host.py
    ```
    The reviewer guard test feeds the Claude reviewer's hook allowed and
    blocked shell commands (bare, behind `rtk`, compound), checks that it
@@ -67,10 +68,12 @@ themselves.
    their order kept on a forced re-init, the hub added once, a bad value
    replaced, a user's other keys (a model, MCP servers) kept (section 87),
    and the update body's merge case.
-   The last runs the rendered OpenCode plugin under node against a fake host:
-   a guarded command throws the script's reason, a dirty `.ai` gets one
+   The plugin test runs the rendered OpenCode plugin under node against a fake
+   host: a guarded command throws the script's reason, a dirty `.ai` gets one
    synthetic message and the next idle passes, a sub-agent is left alone. It
-   skips without node.
+   skips without node. The host test runs the real OpenCode 2.4.4 adapter with
+   a fixture summary and outbound TCP denied. It skips when that version or
+   Linux Landlock is unavailable; it never falls back to an unsandboxed run.
    The fourth runs the git guard hook on the commands it must block, bare
    and behind a proxy (`rtk gh ...`, `rtk run "<line>"`), and on read-only
    ones it must let through.
