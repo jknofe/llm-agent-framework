@@ -25,7 +25,7 @@ themselves.
    python3 tests/test_worker_contract.py
    python3 tests/test_opencode_config.py
    python3 tests/test_opencode_plugin.py
-   python3 tests/test_opencode_host.py
+   python3 tests/test_context_watch.py
    ```
    The reviewer guard test feeds the Claude reviewer's hook allowed and
    blocked shell commands (bare, behind `rtk`, compound), checks that it
@@ -71,9 +71,9 @@ themselves.
    The plugin test runs the rendered OpenCode plugin under node against a fake
    host: a guarded command throws the script's reason, a dirty `.ai` gets one
    synthetic message and the next idle passes, a sub-agent is left alone. It
-   skips without node. The host test runs the real OpenCode 2.4.4 adapter with
-   a fixture summary and outbound TCP denied. It skips when that version or
-   Linux Landlock is unavailable; it never falls back to an unsandboxed run.
+   skips without node. A fake host only proves the plugin against what we
+   assume OpenCode does; the OpenCode smoke check in Layer 2 tests that
+   assumption against the installed binary.
    The fourth runs the git guard hook on the commands it must block, bare
    and behind a proxy (`rtk gh ...`, `rtk run "<line>"`), and on read-only
    ones it must let through.
@@ -149,6 +149,42 @@ case, and a rerun of that case before the commit.
 
 Judge a run from the task files, the `.ai` git log and the session
 transcript, never from the agent's own summary.
+
+### OpenCode compaction smoke check (any change to the OpenCode plugin)
+
+The plugin depends on details of the installed OpenCode that a fake host
+cannot vouch for: the compaction hook, the `session.compaction.ended` event,
+instruction entries and the headings of a summary (15.5's `Goal` against the
+host's `Objective` passed every fake-host test). Run this once per plugin
+change and once per OpenCode upgrade, on the OpenCode you actually use. It
+costs two or three calls on a small model.
+
+```bash
+d=$(mktemp -d) && cd "$d" && git init -q
+python3 <framework>/init_agent.py --name smoke --description smoke \
+  --harness opencode -y --no-test
+opencode run --format json -m <small-model> \
+  "Create notes.txt with one line 'smoke' and stop." > run.jsonl
+sid=$(jq -r '.sessionID // empty' run.jsonl | head -1)
+opencode api post "/api/session/$sid/compact" --data '{}'
+sleep 60   # compaction is asynchronous; it ends with session.compaction.ended
+cat "$(git -C .ai rev-parse --path-format=absolute --git-path llm-agent-compaction.jsonl)"
+opencode session export "$sid" | jq -r '.messages[] | select(.type=="compaction") | .summary'
+opencode api get "/api/experimental/session/$sid/instructions/entries"
+```
+
+Pass when all hold:
+- the log has a `started` and an `ended` record for the session, and
+  `ended.validation.semantics` is `not_checked` (the framework's policy was
+  recognized; `custom_policy_not_checked` means it was not);
+- each `validation` flag matches the summary as you read it (a `false` flag
+  on a section that is there is a validator bug);
+- the entries hold `llm-agent-recovery` with the exact search line, and
+  `llm-agent-handoff` exactly when a flag is `false`, naming those sections.
+
+A small model may leave out the recovery line or a section; that is the
+model, and the handoff entry is the framework's answer to it. Record the
+OpenCode version that passed in CONCEPT.md's current section.
 
 Retired benchmarks live in git history: `benchmarks/` at commit `3fe749a` and
 `tests/harness-bench/` (`tests/harness-benchmark.md`) at commit `6bd2e92`.
