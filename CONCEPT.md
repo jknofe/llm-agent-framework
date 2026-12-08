@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-12-08, v15.4.** The framework rests on four premises, stated in
+**State: 2026-12-08, v15.5.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -447,6 +447,20 @@ here, before the template changes.
   none of it is shipped. Copilot has no verified equivalent. They keep
   reading the hub themselves.
 
+### OpenCode handoffs and diagnostics (section 111)
+
+Keep the 150k safe-idle trigger. Ask for current work, including work without
+a task file, and the exact recovery reference. Keep one small transcript
+locator in a keyed session instruction; it is not a codebase summary.
+Validate completed lean handoffs structurally, including manual summaries;
+never claim semantic completeness, rewrite history or add a model call.
+Log decisions, admission and actual started, ended and failed events with
+timestamps, IDs, tokens and validation flags only. Omit conversation text and
+provider error messages. Keep bounded rotating logs in Git metadata so they
+cannot dirty `.ai`. Bound session guards; skip new automatic requests at
+capacity rather than evict an in-flight guard. Dispose the observer on unload.
+These APIs apply to OpenCode only; keep the other harnesses unchanged.
+
 ## What the framework does not claim
 
 - **Not cheaper.** Every round measured more tokens than a bare agent.
@@ -657,6 +671,11 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v15.5 (2026-12-08, observe OpenCode handoffs, section 111. Validates the
+recovery reference and current-work structure after summary completion,
+keeps an exact instruction-entry recovery reference, and logs framework
+decisions and actual compaction outcomes without transcript content.)
 
 v15.4 (2026-12-08, lean OpenCode compaction, section 110. Keeps the 150k
 idle gate, adds a visible 120k terminal warning and a current-work summary
@@ -7811,3 +7830,36 @@ An explicit custom project policy is preserved on re-init and update and
 opts out of the framework trigger and prompt. The lean text is for OpenCode
 summary compaction, not a provider-native encrypted checkpoint. Keep other
 compaction hooks out of locations using this profile.
+
+## 111. Validate and diagnose OpenCode handoffs (2026-12-08, v15.5)
+
+**Observed.** Two production summaries on 2026-12-08 omitted the requested
+history command; one also omitted the latest work. OpenCode 2.4.4 appends its
+own summary instructions after compaction hooks, including an instruction to
+omit session setup. The pre-generation hook exposes no generated result.
+The public `session.compaction.ended` event exposes the completed summary,
+after it is stored. `compact()` returns an admitted inbox item, not a summary.
+Source: `packages/core/src/session/compaction.ts`,
+`packages/schema/src/session-event.ts` and
+`packages/plugin/src/promise/session.ts` at OpenCode tag `v2.4.4`.
+
+**Change.** Strengthen the latest-work prompt and keep the exact recovery
+command in a session instruction entry. Validate the completed summary's
+reference and Goal, Work State and Next Move content. Mark semantics as
+unchecked: populated sections cannot prove that the current task survived.
+Do not amend history, retry compaction or call a second model. Native provider
+checkpoints and custom project policies remain outside handoff validation.
+
+Log threshold crossings, skip reasons, request admission and actual started,
+ended and failed events. Match the admitted request ID to the start event to
+distinguish framework requests from external manual controls. A missing start
+leaves attribution unknown. Keep content-free rotating JSONL in Git metadata,
+not tracked `.ai` files. Bound session guards at 256 and skip new automatic
+requests at capacity. Release deleted sessions and abort the observer on unload.
+The 150k trigger and terminal warning remain unchanged. Claude and Copilot
+have no equivalent verified summary outcome API and keep their current hooks.
+
+**Checked.** The fake-host plugin test exercises valid and invalid manual
+handoffs, native checkpoints, admission versus outcome, failed requests,
+content exclusion, log rotation and a clean `.ai` after logging. No live
+provider calls or user-session compactions were run for this revision.
