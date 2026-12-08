@@ -398,7 +398,25 @@ obedience:
   `opencode session export <session-id>`. Earlier messages remain stored.
   The visible summary target is 1,000–2,000 tokens when needed; the model's
   generation budget stays intact. This applies to OpenCode summaries, not
-  provider-native encrypted checkpoints.
+  provider-native encrypted checkpoints. The plugin checks the completed
+  summary for the exact recovery line under Relevant Files and populated
+  Goal, Work State and Next Move sections, including manual summaries. These
+  are structural checks, not proof that every current requirement survived.
+  A keyed session instruction keeps the exact recovery line independently
+  of the model-written summary. Validation never rewrites history, retries
+  compaction or adds a model call.
+
+  Diagnostics record threshold crossings, skip reasons, request admission
+  and actual started/ended/failed events. The log distinguishes framework
+  requests from external manual requests even though OpenCode calls both
+  `manual`. It contains timestamps, IDs, token counts and validation flags,
+  never prompts, summaries or provider error messages. Read it with
+  `cat "$(git -C .ai rev-parse --path-format=absolute --git-path llm-agent-compaction.jsonl)"`.
+  The log lives in `.ai`'s Git metadata, so it does not dirty `.ai` or the
+  host repo. It rotates at 256 KiB with one previous file. An unavailable
+  logger or event stream fails open; missed events remain unknown. Session
+  state is capped at 256 entries; at capacity, new automatic requests stop
+  rather than evict an in-flight guard. Deleted sessions free their entries.
   The terminal UI shows a warning once per compaction cycle when a root
   session reaches 120k input tokens. If one step crosses 150k directly,
   the warning reports that the compaction threshold has already been reached.

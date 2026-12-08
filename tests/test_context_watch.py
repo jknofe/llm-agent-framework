@@ -53,11 +53,16 @@ def main():
               and "rule 1" in t, f"reminder: {t!r}")
         check("—" not in t, "no em dash")
         out = run(json.dumps({"context_tokens": 176_579, "cwd": str(root)}))
-        check(out.get("compact") is True, f"177k, clean .ai: compact: {out}")
+        check(out.get("compact") is True and out.get("compact_reason") == "eligible",
+              f"177k, clean .ai: compact: {out}")
         (root / ".ai" / "notes.md").write_text("x\n")
         out = run(json.dumps({"context_tokens": 176_579, "cwd": str(root)}))
-        check(out.get("compact") is False and "130k" not in text(out),
+        check(out.get("compact") is False and out.get("compact_reason") == "ai_dirty"
+              and "130k" not in text(out),
               f"177k, dirty .ai: no compaction before the notes are safe: {out}")
+    out = run(json.dumps({"context_tokens": 150_000, "cwd": "/nonexistent"}))
+    check(out.get("compact") is False and out.get("compact_reason") == "ai_unavailable",
+          f"unavailable .ai has an explicit reason: {out}")
     # Claude Code path: the reminder only, no OpenCode actions.
     with tempfile.TemporaryDirectory() as tmp:
         tr = Path(tmp) / "t.jsonl"
