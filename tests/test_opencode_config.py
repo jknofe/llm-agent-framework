@@ -50,6 +50,8 @@ def main():
     check(d.get("experimental") == {"subagent_depth": 2},
           f"fresh: subagent_depth is 2: {d.get('experimental')}")
     check(d.get("permissions"), "fresh: permissions still there")
+    check(d.get("compaction") == {"auto": False, "background": False, "keep": {"tokens": 0}},
+          "fresh: the framework owns the only automatic trigger with no verbatim tail")
 
     def reinit(value, extra=None):
         data = json.loads(f.read_text(encoding="utf-8"))
@@ -101,6 +103,15 @@ def main():
     init(root)
     d2 = json.loads(f.read_text(encoding="utf-8"))
     check(d2 == d, "a second re-init changes nothing")
+    customized = reinit([".ai/notes.md"], {"compaction": {"auto": True,
+                           "buffer": "25%", "keep": {"tokens": 2048}}})
+    check(customized["compaction"] == {"auto": True, "buffer": "25%", "keep": {"tokens": 2048}},
+          "a custom policy survives intact, including its implicit defaults")
+    buffer = reinit([".ai/notes.md"], {"compaction": {"buffer": "25%"}})
+    check(buffer["compaction"] == {"buffer": "25%"}, "a buffer alone is a custom threshold")
+    partial = reinit([".ai/notes.md"], {"compaction": {"keep": {}}})
+    check(partial["compaction"] == {"auto": False, "background": False, "keep": {"tokens": 0}},
+          "add the framework profile without discarding compatible customization")
     for low_exp in ({"todo": True, "subagent_depth": 1},
                     {"todo": True, "subagent_depth": True},
                     {"todo": True}):
@@ -133,7 +144,9 @@ def main():
     check("`instructions` in `.opencode/opencode.json`" in body
           and "never twice" in body
           and "`experimental` in `.opencode/opencode.json`" in body
-          and "subagent_depth" in body,
+          and "subagent_depth" in body
+          and "`compaction` defaults in `.opencode/opencode.json`" in body
+          and "the whole project block" in body,
           "the update body names the merge cases")
     if FAILS:
         for x in FAILS:
