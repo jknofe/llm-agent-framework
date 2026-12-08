@@ -44,7 +44,7 @@ export default {
         system: event.system, messages: event.messages, options: event.options })
       const mode = JSON.parse(readFileSync(ctx.location.directory + "/control.json", "utf8")).mode
       event.result = { summary: mode === "invalid" ? "## Objective\n- incomplete" :
-        "## Objective\n- Current fixture work\n## Work State\n### Active\n- Continue fixture work\n## Next Move\n1. Verify fixture work\n## Relevant Files\n- Full history (read-only): `opencode session export " + event.sessionID + "`" }
+        "## Objective\n- Current fixture work\n## Work State\n### Active\n- Continue fixture work\n## Next Move\n1. Verify fixture work\n## Relevant Files\n- Full history (read-only, large; search it, never read it whole): `opencode session export " + event.sessionID + " | grep -n -i <term>`" }
     })
     // This hook must never be reached by a provider-backed primary request.
     await ctx.session.hook("context", () => {
@@ -77,7 +77,7 @@ export default {
         observed.delete(control.sessionID)
         let admitted
         if (control.seed) await ctx.session.instructions.entry.put({ sessionID: control.sessionID,
-          key: "llm-agent-recovery", value: "- Full history (read-only): `opencode session export " + control.sessionID + "`" })
+          key: "llm-agent-recovery", value: "- Full history (read-only, large; search it, never read it whole): `opencode session export " + control.sessionID + " | grep -n -i <term>`" })
         if (control.mode === "idle") {
           await hooks["experimental.idle"]({ sessionID: control.sessionID, background: [] })
         } else admitted = await ctx.session.compact({ sessionID: control.sessionID, id: control.id })
@@ -243,7 +243,7 @@ class HostContract(unittest.TestCase):
                         else:
                             self.assertEqual(result["event"]["data"]["error"]["type"], "compaction.unavailable")
                         self.assertIn({"key": "llm-agent-recovery", "value":
-                            f"- Full history (read-only): `opencode session export {sid}`"}, result["entries"])
+                            f"- Full history (read-only, large; search it, never read it whole): `opencode session export {sid} | grep -n -i <term>`"}, result["entries"])
                         if mode != "idle":
                             self.assertEqual(result["admitted"]["id"], control["id"])
                     events = [json.loads(line) for line in (project / "events.jsonl").read_text().splitlines()]

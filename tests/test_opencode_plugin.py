@@ -40,6 +40,8 @@ const emit = async (type, data) => {
 }
 let compactFailed = false
 let ctxTokens = { input: 5, cache: { read: 30000, write: 0 } }
+let ctxModel
+let configDocs
 let messageID = "msg_1"
 let checkpoint
 let listFailed = false
@@ -57,6 +59,8 @@ const cleanup = await mod.setup({
     },
   }) },
   tool: { hook: async (name, fn) => { hooks[name] = fn } },
+  model: { list: async () => [{ providerID: "fx", id: "small", limit: { context: 128000 } }] },
+  config: { get: async () => configDocs },
   session: {
     hook: async (name, fn) => { hooks[name] = fn },
     get: async ({ sessionID }) =>
@@ -68,7 +72,7 @@ const cleanup = await mod.setup({
       return { data: sessions.filter((s) => s.parentID === parentID) }
     },
     synthetic: async (m) => { synthetic.push(m) },
-    context: async () => [{ type: "user" }, { type: "assistant", id: messageID, tokens: ctxTokens },
+    context: async () => [{ type: "user" }, { type: "assistant", id: messageID, tokens: ctxTokens, model: ctxModel },
       ...(checkpoint ? [checkpoint] : [])],
     compact: async (input) => {
       requested.push(input)
@@ -157,16 +161,17 @@ await idle("s1")
 await idle("s1")
 out.guard = actions.slice()
 await emit("session.compaction.started", { sessionID: "s1", reason: "manual", inputID: requested.at(-1).id })
-const valid = "## Objective\n- Current change\n## Work State\n### Active\n- Implement it\n## Next Move\n1. Test it\n## Relevant Files\n- Full history (read-only): `opencode session export s1`"
+const valid = "## Objective\n- Current change\n## Work State\n### Active\n- Implement it\n## Next Move\n1. Test it\n## Relevant Files\n- Full history (read-only, large; search it, never read it whole): `opencode session export s1 | grep -n -i <term>`"
 await emit("session.compaction.ended", { sessionID: "s1", reason: "manual", text: valid, tokens: { input: 150000 } })
-const completed = valid.replace("export s1", "export completed").replace("- Implement it", "- (none)")
+const completed = valid.replace("export s1 ", "export completed ").replace("- Implement it", "- (none)")
 await emit("session.compaction.ended", { sessionID: "completed", reason: "manual", text: completed })
-await emit("session.compaction.ended", { sessionID: "legacy", reason: "manual", text: valid.replace("export s1", "export legacy").replace("## Objective", "## Goal") })
+await emit("session.compaction.ended", { sessionID: "legacy", reason: "manual", text: valid.replace("export s1 ", "export legacy ").replace("## Objective", "## Goal") })
 await emit("session.compaction.started", { sessionID: "manual", reason: "manual", inputID: "msg_manual" })
-await emit("session.compaction.ended", { sessionID: "manual", reason: "manual", text: "## Relevant Files\n- Full history (read-only): `opencode session export WRONG`\n## Objective\n(none)\n## Work State\n### Active\n\n## Next Move\n[placeholder]" })
+await emit("session.compaction.ended", { sessionID: "manual", reason: "manual", text: "## Relevant Files\n- Full history (read-only, large; search it, never read it whole): `opencode session export WRONG | grep -n -i <term>`\n## Objective\n(none)\n## Work State\n### Active\n\n## Next Move\n[placeholder]" })
 await emit("session.compaction.started", { sessionID: "manual", reason: "manual", inputID: "msg_failure" })
 await emit("session.compaction.failed", { sessionID: "manual", reason: "manual", error: { type: "compaction.failed", message: "PRIVATE_API_KEY" } })
 await emit("session.compaction.ended", { sessionID: "native", reason: "manual", text: "PRIVATE_SUMMARY", native: { messages: [] } })
+out.handoffEntries = entries.filter((e) => e[1] === "llm-agent-handoff")
 out.logs = readFileSync(`${root}/.ai/.git/llm-agent-compaction.jsonl`, "utf8").trim().split("\n").map(JSON.parse)
 out.aiCleanAfterLogs = execSync(`git -C ${root}/.ai status --porcelain`, { encoding: "utf8" })
 checkpoint = { type: "compaction", status: "completed", tokens: ctxTokens }
@@ -185,6 +190,25 @@ out.override = { actions: actions.slice(), system: override.system }
 await emit("session.compaction.ended", { sessionID: "custom", reason: "manual", text: "PRIVATE_CUSTOM" })
 delete config.compaction.buffer
 writeFileSync(configPath, JSON.stringify(config))
+// Effective policy: a global document overriding the scaffold's block wins.
+configDocs = [
+  { type: "document", path: `${root}/.opencode/opencode.json`, info: { compaction: config.compaction } },
+  { type: "document", path: "/global/opencode.json", info: { compaction: { buffer: "25%" } } },
+]
+messageID = "msg_merged"
+const beforeMerged = requested.length
+await idle("merged")
+out.mergedRequests = requested.length - beforeMerged
+configDocs = [{ type: "document", path: `${root}/.opencode/opencode.json`, info: { compaction: config.compaction } }]
+// A 128k window compacts below 150k (83.2k), at a clean turn end.
+ctxModel = { providerID: "fx", id: "small" }
+ctxTokens = { input: 10, cache: { read: 90000, write: 0 } }
+messageID = "msg_small"
+await idle("small")
+out.smallRequests = requested.filter((r) => r.sessionID === "small").length
+ctxModel = undefined
+configDocs = undefined
+ctxTokens = { input: 10, cache: { read: 150000, write: 20000 } }
 messageID = "msg_failed"
 compactFailed = true
 await idle("s1")
@@ -297,7 +321,7 @@ def main():
             or handoff["messages"] != []
             or handoff["options"] != {"maxTokens": 32000} or "result" in handoff):
         fail(f"lean prompt should augment the native summary request: {handoff}")
-    if out["recovery"] != [["put", "llm-agent-recovery", "- Full history (read-only): `opencode session export ses_full_history`"]]:
+    if out["recovery"] != [["put", "llm-agent-recovery", "- Full history (read-only, large; search it, never read it whole): `opencode session export ses_full_history | grep -n -i <term>`"]]:
         fail(f"exact recovery entry missing: {out['recovery']}")
     logs = out["logs"]
     reasons = {r.get("reason") for r in logs if r["event"] == "decision"}
@@ -365,6 +389,17 @@ def main():
         fail(f"checkpoint usage must not trigger compaction: {back}")
     if out["override"] != {"actions": out["after_clean"], "system": []}:
         fail(f"explicit built-in compaction policy must take precedence: {out['override']}")
+    he = out["handoffEntries"]
+    manual = [e for e in he if e[0] == "put"]
+    if (not any(e == ["remove", "llm-agent-handoff"] for e in he)
+            or len(manual) != 2 or "the Objective" not in manual[0][2]
+            or "the history pointer" not in manual[1][2]
+            or "never read it whole" not in manual[1][2]):
+        fail(f"incomplete handoffs must reach the agent as an entry, complete ones clear it: {he}")
+    if out["mergedRequests"] != 0:
+        fail("a global document overriding the scaffold's policy must disable the framework trigger")
+    if out["smallRequests"] != 1:
+        fail(f"a 128k window must compact at 90k: {out['smallRequests']} request(s)")
     alert = out["alert"]
     toasts = alert["toasts"]
     if (len(toasts) != 3 or alert["listeners"] != 0
