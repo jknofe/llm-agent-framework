@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-12-08, v15.5.** The framework rests on four premises, stated in
+**State: 2026-12-08, v15.7.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -672,6 +672,12 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v15.7 (2026-12-08, OpenCode handoffs that point, scale and speak up, section
+113. The recovery pointer searches the history instead of loading it; the
+thresholds have one source and scale to the model window; an incomplete
+handoff reaches the agent as an instruction entry; the server plugin judges
+the effective merged config.)
 
 v15.6 (2026-12-08, align and harden OpenCode handoffs, section 112. Use the
 host's Objective heading and recognize explicitly absent active work; keep
@@ -7919,4 +7925,50 @@ the summary, after "The Compaction Cliff", CIKM 2026).
   project's own `auto: false` kept), `test_opencode_plugin.py` (no transcript
   message, a buffer is a custom policy, the terminal plugin warns under the
   legacy block).
+
+## 113. OpenCode handoffs that point, scale and speak up (2026-12-08, v15.7)
+
+**Source.** The improvement half of the 15.4/15.5 review (section 112 holds
+the fixes), against the same guidance: load content just in time through
+light references rather than carrying it; size compaction to the model's
+window (the 2026 syntheses put the trigger around 60-70% of it); and a check
+whose result nobody reads changes nothing.
+
+**Change.**
+
+- **A pointer, not a payload.** `opencode session export <id>` returns the
+  whole session, often hundreds of thousands of tokens; an agent that read it
+  would undo the compaction. The recovery line now reads `Full history
+  (read-only, large; search it, never read it whole): opencode session export
+  <id> | grep -n -i <term>`, in the prompt, the instruction entry and the
+  validator alike.
+- **One source, scaled to the window.** `context_watch.py` holds the
+  thresholds (120k reminder, 150k compaction) and scales them for a known
+  window: the reminder at 50%, compaction at 65%, never above the caps. The
+  plugin passes the window (the model's input limit, capped at its context
+  limit, from `ctx.model.list()`, cached per model) and takes `compact_at`
+  from the script instead of its own literal. The terminal plugin keeps its
+  copy; `test_context_watch.py` fails when the two differ. A 128k model now
+  compacts at about 83k at a clean turn end instead of only through OpenCode's
+  own trigger near its limit.
+- **Validation speaks up.** A summary missing the history pointer, the
+  Objective, the Work State or the Next Move leaves the instruction entry
+  `llm-agent-handoff` naming what is missing and where to recover it (notes,
+  task file, the history search). No turn, no retry, no second model call; the
+  next complete summary removes it.
+- **One policy judgment.** The server plugin judged only the scaffold's file;
+  the terminal plugin judged the merged config. Both now read the effective
+  policy from the host's config documents (`ctx.config.get` on the server,
+  falling back to the file where the host has none): the scaffold's file must
+  hold the framework block and no other document may override it.
+- Tests: `test_context_watch.py` (window scaling, the cap, the copy check),
+  `test_opencode_plugin.py` (new recovery line, the handoff entry put and
+  removed, a global override disables the trigger, a 128k window compacts at
+  90k). `test_opencode_host.py` carries the new line; it needs Linux Landlock
+  and skips elsewhere.
+
+**Not measured.** As with 15.4-15.6, no token A/B against `foxtrot` yet. The
+host-level paths (`ctx.config.get`, `ctx.model.list` on a live server) are
+covered by fakes only; their fallbacks keep 15.6's behavior when the host
+lacks them.
 

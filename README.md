@@ -390,12 +390,17 @@ obedience:
   fresh session for the next unrelated topic, delegates larger tasks to the
   `worker`. It adds no turn. On OpenCode it also acts: from 150k, at a
   root session's idle with `.ai` clean and no busy descendants, the plugin
-  requests compaction. The 150k gate counts cache reads and writes. Claude
-  Code gets the reminder only; Copilot gets the `AGENTS.md` rule only.
-- **OpenCode compaction profile.** The scaffold keeps no verbatim transcript
-  tail and writes no speculative background summary. The prompt asks for
-  the latest substantive ask and a recovery command,
-  `opencode session export <session-id>`. Earlier messages remain stored.
+  requests compaction. The gate counts cache reads and writes. With the
+  model's window known, both thresholds scale down for small windows (the
+  reminder at 50% of the window, compaction at 65%, never above 120k and
+  150k); `context_watch.py` holds them, and the terminal plugin's copy is
+  kept equal by a test. Claude Code gets the reminder only; Copilot gets the
+  `AGENTS.md` rule only.
+- **OpenCode compaction profile.** The scaffold keeps a 10k verbatim tail
+  and writes no speculative background summary. The prompt asks for the
+  latest substantive ask and a recovery command that searches the history
+  instead of loading it, `opencode session export <session-id> | grep -n -i
+  <term>`: the export is the whole session. Earlier messages remain stored.
   The visible summary target is 1,000–2,000 tokens when needed; the model's
   generation budget stays intact. This applies to OpenCode summaries, not
   provider-native encrypted checkpoints. The plugin checks the completed
@@ -404,8 +409,12 @@ obedience:
   The Active subsection may explicitly say `(none)` when work is complete.
   These are structural checks, not proof that every current requirement survived.
   A keyed session instruction keeps the exact recovery line independently
-  of the model-written summary. Validation never rewrites history, retries
-  compaction or adds a model call.
+  of the model-written summary. A summary that fails these checks leaves a
+  second keyed instruction naming what is missing and where to recover it,
+  removed again by the next complete summary. Validation never rewrites
+  history, retries compaction or adds a model call. The server plugin, like
+  the terminal one, judges the effective merged config: a global or managed
+  document that overrides the scaffold's block leaves that policy in charge.
 
   Diagnostics record threshold crossings, skip reasons, request admission
   and actual started/ended/failed events. The log distinguishes framework
