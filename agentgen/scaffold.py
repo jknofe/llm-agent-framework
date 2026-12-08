@@ -59,8 +59,9 @@ def write_opencode_config(path: Path, content: str, force: bool,
     at least 2 so `worker` can spawn `reviewer` (section 101). Every
     top-level key the framework does not generate (a model, MCP servers,
     sharing) is carried over as it is (section 88); `permissions` is
-    regenerated. Keep a custom compaction policy as a whole; otherwise fill
-    its missing fields. An unreadable file is replaced."""
+    regenerated. Keep a custom compaction policy as a whole; replace the
+    15.4/15.5 framework block; otherwise fill missing fields. An unreadable
+    file is replaced."""
     old = {}
     if path.is_file():
         try:
@@ -84,14 +85,15 @@ def write_opencode_config(path: Path, content: str, force: bool,
             merged_exp["subagent_depth"] = OPENCODE_SUBAGENT_DEPTH
         data["experimental"] = merged_exp
     compact = old.get("compaction")
-    if isinstance(compact, dict):
+    if isinstance(compact, dict) and compact != OPENCODE_COMPACTION_LEGACY:
         defaults = data["compaction"]
         keep = compact.get("keep")
+        tail = defaults["keep"]["tokens"]
         if ("buffer" in compact
-                or compact.get("auto", False) is not False
+                or compact.get("auto", True) is not True
                 or compact.get("background", False) is not False
                 or ("keep" in compact and not isinstance(keep, dict))
-                or (isinstance(keep, dict) and keep.get("tokens", 0) != 0)):
+                or (isinstance(keep, dict) and keep.get("tokens", tail) != tail)):
             data["compaction"] = compact
         else:
             data["compaction"] = {**defaults, **compact,

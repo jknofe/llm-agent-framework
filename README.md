@@ -422,9 +422,14 @@ obedience:
   session reaches 120k input tokens. If one step crosses 150k directly,
   the warning reports that the compaction threshold has already been reached.
 
-  The built-in automatic trigger is off, which also disables OpenCode 2.4.4's
-  automatic overflow retry. Use `/compact` if a request outgrows the model
-  before the idle gate can run. Re-init and `/framework-update` keep a custom
+  OpenCode's own trigger stays on (`compaction.auto: true`) as the safety
+  net: it compacts near the model's limit and recovers once when a provider
+  rejects a request as too long, for the cases the idle gate cannot reach (a
+  long single turn, an uncommitted `.ai`, a model window under 150k). The
+  lean prompt applies to every summary compaction. A 10k verbatim tail
+  (`keep.tokens: 10000`) keeps the latest exact details beside the summary;
+  speculative background summaries stay off. Re-init and `/framework-update`
+  replace 15.4/15.5's block (`auto: false`, no tail) and keep any other custom
   project policy (`buffer`, `auto`, `background` or `keep.tokens`) that differs
   from the scaffold's. The plugin leaves such a policy in charge. Keep other
   global or managed compaction overrides and hooks out of locations that use

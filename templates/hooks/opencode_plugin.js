@@ -18,12 +18,19 @@ function run(directory, script, payload) {
   })
 }
 
-// An explicit project compaction policy takes precedence over the framework's.
+// The framework's compaction policy (CONCEPT.md section 112): OpenCode's own
+// trigger stays on as the safety net, with a short verbatim tail. 15.4/15.5's
+// block (auto off, no tail) still counts as the framework's until an update.
+// Any other explicit project policy takes precedence over the framework's.
+const TAIL = 10000
+const frameworkPolicy = (c) => c !== undefined && c !== null && c.buffer === undefined
+  && c.background === false
+  && ((c.auto !== false && c.keep?.tokens === TAIL) || (c.auto === false && c.keep?.tokens === 0))
+
 function leanCompaction(directory) {
   try {
     const { compaction } = JSON.parse(readFileSync(join(directory, ".opencode/opencode.json"), "utf8"))
-    return compaction?.auto === false && compaction.background === false
-      && compaction.keep?.tokens === 0 && compaction.buffer === undefined
+    return frameworkPolicy(compaction)
   } catch {
     return false
   }
@@ -44,8 +51,9 @@ function compactHandoff(event) {
     recoveryLine(event.sessionID),
     "Return the handoff only. Do not call tools or continue the work.",
   ].join("\n")
+  // System only: as a transcript message it would itself become the latest
+  // user ask the handoff is told to carry forward.
   event.system.push({ type: "text", text: instruction })
-  event.messages.push({ role: "user", content: [{ type: "text", text: instruction }] })
 }
 
 // Structural checks are not a semantic judgment of whether the latest work survived.

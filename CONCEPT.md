@@ -673,8 +673,10 @@ generalized; their evidence carries over unchanged.
 
 ## Version log
 
-v15.6 (2026-12-08, align OpenCode handoff validation, section 112. Use the
-host's Objective heading and recognize explicitly absent active work.)
+v15.6 (2026-12-08, align and harden OpenCode handoffs, section 112. Use the
+host's Objective heading and recognize explicitly absent active work; keep
+OpenCode's own trigger and overflow recovery on as the safety net; keep a
+10k verbatim tail; put the handoff instruction in the system part only.)
 
 v15.5 (2026-12-08, observe OpenCode handoffs, section 111. Validates the
 recovery reference and current-work structure after summary completion,
@@ -7868,7 +7870,7 @@ handoffs, native checkpoints, admission versus outcome, failed requests,
 content exclusion, log rotation and a clean `.ai` after logging. No live
 provider calls or user-session compactions were run for this revision.
 
-## 112. Align OpenCode handoff validation (2026-12-08, v15.6)
+## 112. Align and harden OpenCode handoffs (2026-12-08, v15.6)
 
 **Observed.** Two live manual compactions of an isolated copy of a Cleaning
 session used OpenCode 2.4.4's `Objective` heading, not `Goal`. Both preserved
@@ -7886,3 +7888,35 @@ The validator still reports structure only; it cannot judge the task's state.
 compaction events with outbound TCP denied and no provider call. The plugin
 test covers Objective, a completed task with no active work, missing sections
 and the exact recovery line.
+
+**Review fixes, same version** (a review of 15.4/15.5 against OpenCode's
+compaction docs and current context-engineering guidance: Anthropic's
+"Effective context engineering for AI agents"; compaction at task boundaries
+and relative to the window; rules and critical state kept verbatim outside
+the summary, after "The Compaction Cliff", CIKM 2026).
+
+- **The safety net is back.** OpenCode's docs: `compaction.auto` compacts
+  near the limit and "recover[s] once when a provider rejects a request as too
+  long". 15.4 set it to `false`, so the framework's idle gate was the only
+  trigger, and it cannot fire inside a long single turn, with `.ai` dirty,
+  without `.ai/.git`, or on a model whose window is under 150k: such a session
+  ran into the provider's limit with no recovery. `OPENCODE_COMPACTION` in
+  `agentgen/const.py` is now `{"auto": true, "background": false,
+  "keep": {"tokens": 10000}}`. The idle gate at 150k still fires first on
+  large windows; the lean prompt applies to every summary compaction through
+  the hook, OpenCode's included.
+- **A verbatim tail.** `keep.tokens: 0` left the latest exact details to the
+  summary alone, which section 111 saw drop the latest work. 10k (OpenCode's
+  default is 15k) keeps the last exchanges verbatim at a small per-call cost.
+- **The instruction in the system part only.** `compactHandoff` also pushed
+  it into the transcript as a user message, which then was itself "the latest
+  substantive user ask" the instruction tells the model to carry forward.
+- **Migration.** `write_opencode_config` replaces a block equal to 15.4/15.5's
+  (`OPENCODE_COMPACTION_LEGACY`) and keeps any other custom policy; the
+  server plugin and the terminal plugin accept both blocks as the framework's
+  until an update rewrites the config; the update body says so.
+- Tests: `test_opencode_config.py` (fresh block, legacy replaced, a
+  project's own `auto: false` kept), `test_opencode_plugin.py` (no transcript
+  message, a buffer is a custom policy, the terminal plugin warns under the
+  legacy block).
+

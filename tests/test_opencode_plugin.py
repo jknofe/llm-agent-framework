@@ -174,7 +174,7 @@ await idle("s1")
 out.back = { entries: entries.slice(), actions: actions.slice() }
 const configPath = `${root}/.opencode/opencode.json`
 const config = JSON.parse(readFileSync(configPath, "utf8"))
-config.compaction.auto = true
+config.compaction.buffer = "25%"
 writeFileSync(configPath, JSON.stringify(config))
 checkpoint = undefined
 messageID = "msg_2"
@@ -183,7 +183,7 @@ const override = compaction()
 await hooks.compaction(override)
 out.override = { actions: actions.slice(), system: override.system }
 await emit("session.compaction.ended", { sessionID: "custom", reason: "manual", text: "PRIVATE_CUSTOM" })
-config.compaction.auto = false
+delete config.compaction.buffer
 writeFileSync(configPath, JSON.stringify(config))
 messageID = "msg_failed"
 compactFailed = true
@@ -214,7 +214,7 @@ const tui = (await import(new URL("./llm-agent-alert/tui.js", pathToFileURL(plug
 const listeners = new Map()
 const toasts = []
 const location = { directory: root }
-const profile = { auto: false, background: false, keep: { tokens: 0 } }
+const profile = { auto: true, background: false, keep: { tokens: 10000 } }
 const document = (info, path = configPath) => ({ type: "document", path, info: { compaction: info } })
 let documents = [document(profile)]
 const stop = tui.setup({
@@ -238,10 +238,12 @@ await Promise.all([step("s1", 120000), step("s1", 130000)])
 await step("s1", 150000)
 listeners.get("session.compaction.ended")({ data: { sessionID: "s1" } })
 await step("s1", 151000)
-documents = [document(profile), document({ auto: true }, "/different/opencode.json")]
+documents = [document(profile), document({ buffer: "25%" }, "/different/opencode.json")]
 await step("custom", 130000)
 documents = [document(profile, "/global/opencode.json")]
 await step("unscaffolded", 130000)
+documents = [document({ auto: false, background: false, keep: { tokens: 0 } })]
+await step("legacy", 130000)
 stop()
 out.alert = { toasts, listeners: listeners.size }
 console.log(JSON.stringify(out))
@@ -292,7 +294,7 @@ def main():
     if ("opencode session export ses_full_history" not in prompt
             or "## Objective" not in prompt or "## Relevant Files" not in prompt
             or "latest substantive user ask" not in prompt or "Do not call tools" not in prompt
-            or handoff["messages"] != [{"role": "user", "content": handoff["system"]}]
+            or handoff["messages"] != []
             or handoff["options"] != {"maxTokens": 32000} or "result" in handoff):
         fail(f"lean prompt should augment the native summary request: {handoff}")
     if out["recovery"] != [["put", "llm-agent-recovery", "- Full history (read-only): `opencode session export ses_full_history`"]]:
@@ -365,8 +367,9 @@ def main():
         fail(f"explicit built-in compaction policy must take precedence: {out['override']}")
     alert = out["alert"]
     toasts = alert["toasts"]
-    if (len(toasts) != 2 or alert["listeners"] != 0
-            or any(t["sessionID"] != "s1" or t["variant"] != "warning" for t in toasts)
+    if (len(toasts) != 3 or alert["listeners"] != 0
+            or [t["sessionID"] for t in toasts] != ["s1", "s1", "legacy"]
+            or any(t["variant"] != "warning" for t in toasts)
             or not toasts[0]["message"].startswith("120k input tokens")
             or "threshold is reached" not in toasts[1]["message"]):
         fail(f"TUI warns once per compaction cycle for a scaffolded root session: {alert}")
