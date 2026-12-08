@@ -109,8 +109,11 @@ def main():
               and "replace Done-when" in reviewer,
               f"{harness}: reviewer handles a direct review without a task")
         agents_md = (root / "AGENTS.md").read_text(encoding="utf-8")
-        check("delegate it to the `worker` sub-agent" in agents_md
-              and "read-only investigation brief first" in agents_md,
+        flat = " ".join(agents_md.split())
+        check("Delegate to the `worker` sub-agent" in flat
+              and "read-only first if unsure of the fix" in flat
+              and "after a context-watch note, any task over ~3 tool calls"
+              in flat,
               f"{harness}: AGENTS.md routes heavy direct work to worker")
 
         # A model line survives a forced re-init, once, with the long body.

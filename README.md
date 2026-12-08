@@ -384,6 +384,15 @@ obedience:
   creates one and asks for the first commit. Not
   absolute: every harness overrides a turn-end block after a few consecutive
   passes, so the protocol rule in `AGENTS.md` remains the backstop.
+- `context_watch.py` (Claude Code before a prompt, OpenCode at turn end)
+  tells the agent once its session holds more than 120k tokens: every model
+  call re-sends the whole session, so it writes durable notes, suggests a
+  fresh session for the next unrelated topic, delegates larger tasks to the
+  `worker`. It adds no turn. On OpenCode it also acts: from 150k, at a
+  turn end with `.ai` committed, the plugin compacts the session (measured
+  -46% opus input against 15.1 on a long session). Claude Code gets the
+  reminder only; Copilot has no token counts in its hooks and gets the
+  `AGENTS.md` rule only.
 - `git_guard.py` (before a shell command) blocks the two git guardrails at
   the shell: merging into the default branch (`git merge` while on it,
   `git push` targeting it, `gh pr merge`) and any commit whose message, or

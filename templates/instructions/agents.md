@@ -6,13 +6,13 @@ source for structure. Normative text plain imperative, notes telegraphic;
 identifiers, paths, and commands verbatim.
 
 ## Right-sizing
-Do small reads or edits (1-2 files, short output) directly in this session:
-read what you need, do it, check it per rule 2. When work would flood
-context (CI logs, artifacts, investigations) or runs a clear multi-step
-fix, test, or PR loop, delegate it to the `worker` sub-agent (never the
-built-in general agent; pass no model) with a self-contained brief (paths,
-commands, checks, stop conditions, review waiver); if unsure of the fix,
-send a read-only investigation brief first, then a concrete fix brief.
+Do small reads or edits (1-2 files, short output) in this session and
+check them per rule 2. Delegate to the `worker` sub-agent (never the
+built-in general agent; no model) work that would flood context (logs,
+artifacts, investigations), a clear multi-step fix, test or PR loop, and,
+after a context-watch note, any task over ~3 tool calls; give a
+self-contained brief (paths, commands, checks, stop conditions, review
+waiver), read-only first if unsure of the fix.
 Make the smallest complete change: reuse what the code, the standard
 library or an installed dependency already has; add no option, abstraction
 or dependency nobody asked for; finish every caller the change breaks and

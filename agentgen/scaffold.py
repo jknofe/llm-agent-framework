@@ -446,6 +446,8 @@ def scaffold(root: Path, name: str, desc: str, harness: str,
               render_hook_git_guard(), force, created, skipped)
         write(root / ".claude" / "hooks" / "notes_session.py",
               render_hook_notes_session(), force, created, skipped)
+        write(root / ".claude" / "hooks" / "context_watch.py",
+              render_hook_context_watch(), force, created, skipped)
         write(root / ".claude" / "hooks" / "reviewer_guard.py",
               render_hook_reviewer_guard(), force, created, skipped)
         write_settings(root / ".claude" / "settings.json",
@@ -476,6 +478,8 @@ def scaffold(root: Path, name: str, desc: str, harness: str,
               render_hook_ai_repo_clean(), force, created, skipped)
         write(opencode / "hooks" / "git_guard.py",
               render_hook_git_guard(), force, created, skipped)
+        write(opencode / "hooks" / "context_watch.py",
+              render_hook_context_watch(), force, created, skipped)
         write_opencode_config(opencode / "opencode.json",
                               render_opencode_config(), force, created,
                               skipped)

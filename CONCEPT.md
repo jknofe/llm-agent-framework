@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-12-07, v15.1.** The framework rests on four premises, stated in
+**State: 2026-12-07, v15.3.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -540,6 +540,21 @@ The `reviewer` has a third hook script on claude, `reviewer_guard.py`,
 declared in its own agent file and not in `settings.json`, so it runs only
 while the reviewer does (section 79).
 
+`context_watch.py` (section 108) tells the agent when its session has grown
+past 120k tokens, since every model call re-sends the whole session: write
+durable notes, run the next unrelated topic in a fresh session, delegate any
+task over about three tool calls to the `worker`, batch tool calls. Claude
+Code runs it on `UserPromptSubmit` (the transcript's last usage, returned as
+`additionalContext`); OpenCode's plugin runs it at a root session's idle with
+the last call's token count and attaches the text as a session instruction
+entry. Neither costs an extra turn. Copilot's hooks see no token counts, so
+it has the `AGENTS.md` rule only.
+
+On OpenCode the watch also acts (section 109): from 150k, at a turn end with
+`.ai` committed, the plugin compacts the session, which does what a fresh
+session does without the user starting one. Claude Code's hooks cannot
+compact, so there the watch stays a reminder.
+
 Every harness overrides a turn-end block after a few consecutive passes and
 runs hooks only when the repository is the session's working directory, so
 the protocol text remains the guarantee the hooks merely back.
@@ -635,6 +650,17 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v15.3 (2026-12-07, a long OpenCode session compacts itself, section 109.
+From 150k, at a turn end with `.ai` committed, the plugin compacts the
+session: -46% opus input on the measured tasks. An orchestrator mode was
+built, measured at -6% and dropped before release. The batching sentence of
+15.2 is gone, measured without effect.)
+
+v15.2 (2026-12-07, spend tokens where the session is small, section 108.
+`context_watch.py` reminds a session past 120k tokens to note, hand off,
+delegate and batch; `AGENTS.md` asks for independent tool calls in one turn
+and delegates any task over ~3 tool calls after such a reminder.)
 
 v15.1 (2026-12-07, lean project memory and task findings, section 107.
 Batch durable notes, replace superseded entries, check the hub when it
@@ -7613,3 +7639,129 @@ ran `tasks.py notes` (17 steps, 2.7k output tokens; the run was cut off by a
 provider credit limit before its `.ai` commit). Neither appended a
 contradicting entry. No token saving is shown either way.
 
+## 108. Spend tokens where the session is small (2026-12-07, v15.2)
+
+**Observed.** The homeassistant "ESPHome device repo sync" session (OpenCode,
+`claude-agent/opus#high`): 12 user prompts, 106 model calls, 11.05M input
+tokens and 64k output. The context re-sent per call grew from 22k to 177k
+(median 100k); input per quarter of the calls was 1.17M, 2.30M, 3.09M and
+4.14M. 66 of 106 calls carried exactly one tool call. The framework's
+always-loaded text is about 2.8k tokens, 12% of a fresh call and 2% of one at
+150k. A 14.7/15.1 A/B forked from that session (3 tasks, n=1) found no
+delegation to the `worker` even for a fix-test-commit loop, and no
+difference in input (+1.4%): the framework's text is not where the tokens go;
+calls times context is.
+
+**Change.**
+
+- `templates/hooks/context_watch.py`: above 120,000 tokens of context it
+  returns a reminder (size, write notes per rule 1, fresh session for the next
+  unrelated topic, delegate tasks over ~3 tool calls to the `worker`, batch
+  tool calls) in Claude Code's `UserPromptSubmit` `additionalContext` shape.
+  Claude Code registers it in `.claude/settings.json`; the OpenCode plugin
+  calls it at a root session's idle with the last call's input plus cache
+  tokens from `session.context()` and puts the text as the session
+  instruction entry `llm-agent-context` (once; removed when a compaction
+  takes the session below the threshold). No extra turn on either. Copilot:
+  no token counts in its hooks, rule text only.
+- `AGENTS.md` Right-sizing: issue independent reads and commands together in
+  one turn; after a context-watch note, delegate any task over ~3 tool calls.
+  Copilot's render stays at 800 words.
+- Tests: `tests/test_context_watch.py` (threshold, transcript parsing, fail
+  open); `tests/test_opencode_plugin.py` (entry put once above, removed below,
+  never for a sub-agent); `tests/test_worker_contract.py` (the rule text).
+
+
+**Measured** (2026-12-07, OpenCode 2.4.1, `claude-agent/opus#high`, worker
+`claude-agent/sonnet`). Nine forks of the 155-message homeassistant session
+(about 167k tokens at the first call), each in its own clone of the cluster
+with the remotes removed, three tasks (a read-only investigation, a helper
+with tests and a commit, an owner correction to remember), n=3 per arm.
+A: 15.1. B: 15.2 in the same session. C: 15.2, tasks 2 and 3 in a fresh
+session as the reminder advises. Input includes cache reads and writes.
+
+| per rep, 3 tasks | A 15.1 | B 15.2 same session | C 15.2 fresh session |
+|---|---|---|---|
+| opus input, mean [range] | 3.40M [2.88-3.77M] | 3.18M [2.88-3.41M] (-6.5%) | 1.73M [1.33-2.08M] (-49%) |
+| sonnet worker input | 0 | 178k (5 spawns in 9 tasks 2-3) | 0 |
+| output | 8.0k | 12.7k | 7.9k |
+| task 2 opus input | 1.03M | 737k (-29%) | 209k (-80%) |
+| task 3 opus input | 929k | 942k [382k-1.31M] | 134k (-86%) |
+
+- The watch fired: asked afterwards, all three B forks quoted the
+  "Context watch:" entry (178-182k), all three A forks answered NONE.
+- Delegation after the note happened in 5 of 6 B tasks; it saves opus input
+  on a multi-step task (task 2) but each spawn still costs parent calls at
+  180k, so the arm total moves 6.5%.
+- Batching showed no measurable effect: task 1 runs before any note and
+  took 8 / 9 / 8 steps in A / B / C.
+- Outcomes were the same in all nine clones: two commits on the feature
+  branch, thresholds 95/85 in code, the suite passing, the owner rule in
+  the notes (hub and leaf, or leaf only), `.ai` clean.
+
+So the reminder pays when it is followed: a fresh session for the next topic
+halves the input of these three tasks. Delegation inside a long session is a
+modest gain, and the batching sentence earned nothing measurable here.
+
+## 109. A long OpenCode session compacts itself (2026-12-07, v15.3)
+
+**Source.** Section 108's measurement: in the same long session 15.2's
+reminder moved opus input by 6.5%, because each delegation still cost the
+parent four to seven calls at about 180k; its best run (two parent calls)
+used 382k where 15.1 used 929k. Continuing in a fresh session cut input by
+49%, but only when the user follows the advice. The owner asked for the
+framework to do both itself.
+
+**Change.**
+
+- `context_watch.py`, OpenCode path: `compact` from 150k when
+  `git -C .ai status` is clean, so the notes are safe before the history is
+  summarized. Claude Code's path is unchanged (its hooks cannot compact);
+  Copilot has no token counts.
+- The plugin: at a root session's idle, `compact` wins (`session.compact`;
+  the next idle is skipped because it may still report the old size); else
+  it puts the reminder entry once; a session back under 120k loses it.
+- `AGENTS.md`: the batching sentence of 15.2 removed (section 108 measured
+  no effect).
+- Tests: `test_context_watch.py` (compaction threshold, a dirty `.ai` blocks
+  it), `test_opencode_plugin.py` (no compaction while `.ai` is dirty, one
+  compaction once clean, the guard, the entry dropped when small again).
+
+**Built, measured and dropped before release: an orchestrator mode.** The
+first cut of 15.3 also shipped a primary agent `orchestrator` (edits denied
+outside `.ai/`, read-only shell, every change to the `worker`) and switched a
+`build` session to it from 120k with `session.switchAgent`, back once small.
+It worked live: the switch persisted across `opencode run` prompts, its
+shell calls were denied and it delegated. It saved nothing measurable (arm D
+below, -6%, the same as 15.2's reminder): the orchestrator still made about
+as many calls at 180k as `build`. It was removed with its agent file, its
+render function and its tests; arm E, where compaction made the session
+small before the orchestrator engaged, is what 15.3 ships.
+
+**Measured** (2026-12-07, same forks, tasks and models as section 108, n=3
+per arm, counted from the session exports: every assistant message after
+the fork's setup turn, compaction calls and worker sessions included; A-C
+recounted the same way).
+
+| per rep, 3 tasks | opus input | sonnet input | opus calls |
+|---|---|---|---|
+| A 15.1 | 3.59M [3.07-3.95M] | 0 | 20.0 |
+| B 15.2, same session | 3.37M (-6%) | 0.18M | 18.7 |
+| C 15.2, tasks 2-3 in a fresh session | 1.73M (-52%) | 0 | 19.3 |
+| D 15.3 orchestrator, compaction off | 3.36M (-6%) | 0.25M | 18.7 |
+| E 15.3 orchestrator + compaction | 1.93M (-46%) [1.30-2.63M] | 0.16M | 19.3 |
+
+- E compacted after task 1 in all three reps (at 174-180k, `.ai` clean),
+  and tasks 2 and 3 ran at 49-61k in `build`; the orchestrator never
+  engaged there. The compaction call is in E's number.
+- D switched to `orchestrator` after task 1 in all three reps; the
+  orchestrator delegated (7 spawns) but still made about as many calls at
+  180k as `build` did, so it matched 15.2's reminder (-6%), not the best
+  15.2 run.
+- All six clones: two commits on the feature branch, thresholds 95/85 in
+  code, the suite passing, the owner rule in the repo's notes leaf, `.ai`
+  clean with one commit.
+
+Compaction at a clean turn end does automatically what C needed the user
+for. The orchestrator mode adds nothing measurable on these tasks, so it
+was dropped (above).
