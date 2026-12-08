@@ -80,6 +80,7 @@ def rendered_artifacts():
     out.append(("opencode config", content.render_opencode_config()))
     out.append(("opencode reviewer", content.render_opencode_reviewer()))
     out.append(("opencode plugin", content.render_opencode_plugin()))
+    out.append(("opencode compaction TUI", content.render_opencode_compaction_tui()))
     for fn in ("render_tool_probe", "render_tool_tasks",
                "render_hook_ai_repo_clean", "render_hook_git_guard",
                "render_hook_reviewer_guard", "render_hook_notes_session",

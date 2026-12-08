@@ -1,6 +1,4 @@
-// OpenCode V2 plugin: runs the framework's two hook scripts, the same ones the
-// other harnesses call directly. OpenCode has no command hooks, so this file
-// is only the bridge; the rules stay in the Python.
+// OpenCode V2 plugin: runs the shared hooks and adds the OpenCode compaction prompt.
 //
 // `tool.hook("execute.before")`: git_guard.py inspects any tool call carrying
 // a `command`. Exit 2 blocks it; a throw is how a hook refuses a tool call.
@@ -15,7 +13,7 @@
 // A missing python3 or script passes: like the scripts, the bridge never
 // blocks work it could not judge.
 import { spawnSync } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 const HOOKS = ".opencode/hooks"
@@ -29,27 +27,50 @@ function run(directory, script, payload) {
   })
 }
 
-async function descendantBusy(ctx, rootID, directory) {
-  if (typeof ctx.session.list !== "function") return false
+// An explicit project compaction policy takes precedence over the framework's.
+function leanCompaction(directory) {
   try {
-    const page = await ctx.session.list({ directory, limit: 50 })
-    const items = page?.data ?? page?.items ?? (Array.isArray(page) ? page : [])
-    const byId = new Map(items.map((s) => [s.id, s]))
-    const underRoot = (s) => {
-      const seen = new Set()
-      let cur = s
-      while (cur?.parentID && !seen.has(cur.id)) {
-        if (cur.parentID === rootID) return true
-        seen.add(cur.id)
-        cur = byId.get(cur.parentID)
-      }
-      return false
-    }
-    return items.some(
-      (s) => underRoot(s) && (s.time?.busy ?? 0) > (s.time?.idle ?? 0),
-    )
+    const { compaction } = JSON.parse(readFileSync(join(directory, ".opencode/opencode.json"), "utf8"))
+    return compaction?.auto === false && compaction.background === false
+      && compaction.keep?.tokens === 0 && compaction.buffer === undefined
   } catch {
     return false
+  }
+}
+
+function compactHandoff(event) {
+  const instruction = [
+    "Write a handoff for the latest substantive user ask. Carry forward only what is needed to continue it.",
+    "Keep the current ask, still-applicable constraints, last verified result, and next action or open question.",
+    "An active task file is relevant only if it belongs to the current work. The current work may be inline planning, a fix, or a question.",
+    "Omit completed or unrelated prior threads and facts recoverable from project notes or task files. Link only files needed to continue.",
+    "Aim for 1,000–2,000 visible tokens if needed, shorter when enough. Use OpenCode's required headings and omit inapplicable sections.",
+    "Under ## Relevant Files, copy this recovery line exactly, even if there are no files. The ID is only for transcript recovery:",
+    "- Full history (read-only): `opencode session export " + event.sessionID + "`",
+    "Return the handoff only. Do not call tools or continue the work.",
+  ].join("\n")
+  event.system.push({ type: "text", text: instruction })
+  event.messages.push({ role: "user", content: [{ type: "text", text: instruction }] })
+}
+
+async function descendantBusy(ctx, rootID) {
+  try {
+    const pending = new Set([rootID])
+    for (const parentID of pending) {
+      let cursor
+      do {
+        const page = await ctx.session.list(cursor ? { cursor } : { parentID, limit: 50 })
+        for (const child of page.data) {
+          if ((child.time?.busy ?? 0) > (child.time?.idle ?? 0)) return true
+          pending.add(child.id)
+        }
+        cursor = page.cursor?.next
+      } while (cursor)
+    }
+    return false
+  } catch {
+    // Don't summarize while we can't tell whether a descendant is working.
+    return undefined
   }
 }
 
@@ -60,6 +81,10 @@ export default {
     const directory = [ctx.location.directory, ctx.location.project?.directory]
       .find((dir) => dir && existsSync(join(dir, HOOKS)))
     if (!directory) return
+
+    await ctx.session.hook("compaction", (event) => {
+      if (leanCompaction(directory)) compactHandoff(event)
+    })
 
     await ctx.tool.hook("execute.before", (call) => {
       const result = run(directory, "git_guard.py", {
@@ -72,20 +97,22 @@ export default {
       }
     })
 
-    // Sessions holding the context-watch entry, and sessions with a
-    // compaction just requested (the next idle may still report the old
-    // size: it is skipped, not acted on).
+    // Only one request per last assistant response, even if the next idle
+    // sees stale size data or the checkpoint failed to generate.
     const watched = new Set()
-    const compacting = new Set()
-    const contextWatch = async (sessionID) => {
+    const compacted = new Map()
+    const contextWatch = async (sessionID, canCompact) => {
       const entry = ctx.session.instructions?.entry
       if (typeof ctx.session.context !== "function") return
-      if (typeof entry?.put !== "function") return
-      if (compacting.delete(sessionID)) return
       let tokens = 0
+      let last
       try {
         const messages = await ctx.session.context({ sessionID })
-        const last = [...(messages ?? [])].reverse().find((m) => m?.tokens)
+        // Checkpoint usage describes the summary request, not the new context.
+        // A successful checkpoint bounds history even if the host returns it all.
+        const latest = messages.findLast((m) => (m.type === "assistant" && m.tokens)
+          || (m.type === "compaction" && m.status === "completed"))
+        if (latest?.type === "assistant") last = latest
         const t = last?.tokens ?? {}
         tokens = (t.input ?? 0) + (t.cache?.read ?? 0) + (t.cache?.write ?? 0)
       } catch {
@@ -103,16 +130,21 @@ export default {
       }
       const text = verdict?.hookSpecificOutput?.additionalContext ?? ""
       try {
-        if (verdict.compact && typeof ctx.session.compact === "function") {
-          compacting.add(sessionID)
-          await ctx.session.compact({ sessionID })
+        if (!last) compacted.delete(sessionID)
+        if (canCompact && verdict.compact && last?.id && leanCompaction(directory)
+            && existsSync(join(directory, ".ai/.git"))
+            && typeof ctx.session.compact === "function") {
+          if (compacted.get(sessionID) !== last.id) {
+            compacted.set(sessionID, last.id)
+            await ctx.session.compact({ sessionID })
+          }
           return
         }
-        if (text && !watched.has(sessionID)) {
+        if (text && !watched.has(sessionID) && typeof entry?.put === "function") {
           await entry.put({ sessionID, key: "llm-agent-context", value: text })
           watched.add(sessionID)
         }
-        if (!text && watched.delete(sessionID)) {
+        if (!text && watched.delete(sessionID) && typeof entry?.remove === "function") {
           await entry.remove({ sessionID, key: "llm-agent-context" })
         }
       } catch {
@@ -129,8 +161,9 @@ export default {
       if (background.length > 0) return
       const session = await ctx.session.get({ sessionID })
       if (session.parentID) return
-      if (await descendantBusy(ctx, sessionID, directory)) return
-      await contextWatch(sessionID)
+      const busy = await descendantBusy(ctx, sessionID)
+      if (busy) return
+      await contextWatch(sessionID, busy === false)
       const result = run(directory, "ai_repo_clean.py", {
         cwd: directory,
         stop_hook_active: told.delete(sessionID),

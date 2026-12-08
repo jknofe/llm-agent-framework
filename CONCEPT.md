@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-12-07, v15.3.** The framework rests on four premises, stated in
+**State: 2026-12-08, v15.4.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -399,8 +399,8 @@ follows the same rule: always the harness's sub-agent (section 106).
   `tasks.py`: about 1,900 lines: the task table, the dependency tree, the
   resolver, the tracker discovery, the models gate, the notes check and its link step, and
   `start`/`tick`/`claim`/`finish`.
-- A claude scaffold records 21 framework files, a copilot one 19, an opencode
-  one 20 (its plugin is the extra entry point), counting the five `/task` parts under `.ai/agent/task/`.
+- The scaffold records its files for updates, including the five `/task`
+  parts under `.ai/agent/task/` and OpenCode's server and terminal plugins.
 - Everything else, skill bodies included, is read on demand. `/task` loads
   only its dispatcher (about 3.4 KB); Create and Do are read when the resolver's
   verdict sends the agent there (section 42), and Do sends a session to
@@ -550,10 +550,17 @@ the last call's token count and attaches the text as a session instruction
 entry. Neither costs an extra turn. Copilot's hooks see no token counts, so
 it has the `AGENTS.md` rule only.
 
-On OpenCode the watch also acts (section 109): from 150k, at a turn end with
-`.ai` committed, the plugin compacts the session, which does what a fresh
-session does without the user starting one. Claude Code's hooks cannot
-compact, so there the watch stays a reminder.
+With the generated OpenCode compaction profile, the plugin requests a summary
+from 150k input tokens (including cache reads and writes) at a root session's
+idle, with `.ai` clean and no busy descendants. The summary carries the
+current ask, constraints, verified result, next move and a history pointer.
+There is no separate transcript tail or background summary. This profile
+disables OpenCode's own automatic trigger and its overflow retry; manual
+compaction still works. A custom project compaction policy takes precedence
+(sections 109 and 110). Other harnesses keep their existing behavior.
+OpenCode's terminal plugin shows a warning at the first root-session step
+at or above 120k with the scaffold profile. It resets after a successful
+compaction and adds no chat turn.
 
 Every harness overrides a turn-end block after a few consecutive passes and
 runs hooks only when the repository is the session's working directory, so
@@ -650,6 +657,11 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v15.4 (2026-12-08, lean OpenCode compaction, section 110. Keeps the 150k
+idle gate, adds a visible 120k terminal warning and a current-work summary
+with a history pointer, and disables the built-in trigger, speculative
+summaries and verbatim tail by default.)
 
 v15.3 (2026-12-07, a long OpenCode session compacts itself, section 109.
 From 150k, at a turn end with `.ai` committed, the plugin compacts the
@@ -7765,3 +7777,37 @@ recounted the same way).
 Compaction at a clean turn end does automatically what C needed the user
 for. The orchestrator mode adds nothing measurable on these tasks, so it
 was dropped (above).
+
+## 110. Keep only the current work through OpenCode compaction (2026-12-08, v15.4)
+
+**Observed.** In two isolated Copilot trials, GPT-6.2 Sol saved the history
+pointer with a 1,388-token visible handoff in Cleaning (high effort) and a
+777-token one in TFA Sidecars (medium). The next calls used 3,273 and 2,621
+input tokens respectively. A 2,000-token generation limit exhausted Sol's
+reasoning budget before it could save a checkpoint. These are handoff trial
+figures, not measurements of the integrated scaffold.
+
+**Change.** The OpenCode config sets `compaction.auto` and `background` to
+`false`, and `keep.tokens` to `0`. The existing idle plugin remains the only
+automatic trigger for this profile. It counts cache reads and writes, checks
+all descendant pages, and requests compaction at most once per assistant
+message. Checkpoint generation usage does not count as the next active prompt.
+The same plugin attaches the lean prompt to OpenCode's summary request, using
+the native headings and asking for `opencode session export <session-id>`
+under Relevant Files. The normal model call and generation budget stay in
+place. The model writes the pointer; the plugin has no post-summary hook for
+forcing the line into the stored result.
+
+The OpenCode-only scaffold also installs a terminal plugin. It listens to
+completed model steps, counts input plus cache reads and writes, and shows
+one warning toast per root session from 120k until a successful compaction.
+If a step crosses 150k directly, the toast says the threshold was reached.
+The toast is client-side and adds no model call or transcript entry.
+
+OpenCode 2.4.4 gates both automatic threshold compaction and the provider
+overflow retry on `compaction.auto`. Disabling it leaves `/compact` available,
+but an oversized request may need manual intervention before it can proceed.
+An explicit custom project policy is preserved on re-init and update and
+opts out of the framework trigger and prompt. The lean text is for OpenCode
+summary compaction, not a provider-native encrypted checkpoint. Keep other
+compaction hooks out of locations using this profile.

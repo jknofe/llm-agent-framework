@@ -59,7 +59,8 @@ def write_opencode_config(path: Path, content: str, force: bool,
     at least 2 so `worker` can spawn `reviewer` (section 101). Every
     top-level key the framework does not generate (a model, MCP servers,
     sharing) is carried over as it is (section 88); `permissions` is
-    regenerated. An unreadable file is replaced."""
+    regenerated. Keep a custom compaction policy as a whole; otherwise fill
+    its missing fields. An unreadable file is replaced."""
     old = {}
     if path.is_file():
         try:
@@ -82,6 +83,19 @@ def write_opencode_config(path: Path, content: str, force: bool,
                 and depth >= OPENCODE_SUBAGENT_DEPTH):
             merged_exp["subagent_depth"] = OPENCODE_SUBAGENT_DEPTH
         data["experimental"] = merged_exp
+    compact = old.get("compaction")
+    if isinstance(compact, dict):
+        defaults = data["compaction"]
+        keep = compact.get("keep")
+        if ("buffer" in compact
+                or compact.get("auto", False) is not False
+                or compact.get("background", False) is not False
+                or ("keep" in compact and not isinstance(keep, dict))
+                or (isinstance(keep, dict) and keep.get("tokens", 0) != 0)):
+            data["compaction"] = compact
+        else:
+            data["compaction"] = {**defaults, **compact,
+                                  "keep": {**defaults["keep"], **(keep or {})}}
     for key, value in old.items():
         if key not in data:
             data[key] = value
@@ -474,6 +488,8 @@ def scaffold(root: Path, name: str, desc: str, harness: str,
               render_opencode_updater(), force, created, skipped)
         write(opencode / "plugins" / "llm-agent.js",
               render_opencode_plugin(), force, created, skipped)
+        write(opencode / "plugins" / "llm-agent-alert" / "tui.js",
+              render_opencode_compaction_tui(), force, created, skipped)
         write(opencode / "hooks" / "ai_repo_clean.py",
               render_hook_ai_repo_clean(), force, created, skipped)
         write(opencode / "hooks" / "git_guard.py",
