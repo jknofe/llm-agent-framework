@@ -12,6 +12,16 @@ FRAMEWORK_VERSION = "15.6"
 
 FRAMEWORK_JSON = ".ai/agent/framework.json"
 
+# OpenCode compaction (CONCEPT.md sections 110 and 112). OpenCode's own
+# trigger and its one overflow recovery stay on (`auto`); the framework's idle
+# trigger compacts earlier at a task boundary. A short verbatim tail keeps the
+# latest exact details beside the summary. 15.4/15.5 wrote the legacy block,
+# which still counts as the framework's and is replaced on re-init and update.
+OPENCODE_COMPACTION = {"auto": True, "background": False,
+                       "keep": {"tokens": 10000}}
+OPENCODE_COMPACTION_LEGACY = {"auto": False, "background": False,
+                              "keep": {"tokens": 0}}
+
 TOOLS_DIR = ".ai/agent/tools"
 
 # /task's Create and Do bodies, read on demand by the dispatching skill
