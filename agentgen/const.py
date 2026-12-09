@@ -8,7 +8,7 @@ from datetime import date
 
 TODAY = date.today().isoformat()
 
-FRAMEWORK_VERSION = "15.3"
+FRAMEWORK_VERSION = "15.5"
 
 FRAMEWORK_JSON = ".ai/agent/framework.json"
 

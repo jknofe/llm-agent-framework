@@ -41,16 +41,18 @@ REMINDER = (
 )
 
 
-def ai_clean(cwd):
-    """True when `.ai` is a repo with nothing uncommitted."""
+def ai_status(cwd):
+    """A content-free reason for the OpenCode compaction decision."""
     import subprocess
     try:
         r = subprocess.run(["git", "-C", os.path.join(cwd or ".", ".ai"),
                             "status", "--porcelain"],
                            capture_output=True, text=True, timeout=10)
     except Exception:
-        return False
-    return r.returncode == 0 and not r.stdout.strip()
+        return "ai_unavailable"
+    if r.returncode != 0:
+        return "ai_unavailable"
+    return "ai_dirty" if r.stdout.strip() else "eligible"
 
 
 def transcript_tokens(path):
@@ -93,7 +95,9 @@ def main():
     out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                   "additionalContext": text}}
     if opencode:
-        out["compact"] = tokens >= COMPACT_AT and ai_clean(data.get("cwd"))
+        reason = ai_status(data.get("cwd")) if tokens >= COMPACT_AT else "below_threshold"
+        out["compact"] = reason == "eligible"
+        out["compact_reason"] = reason
     print(json.dumps(out))
 
 

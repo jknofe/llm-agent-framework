@@ -138,6 +138,7 @@ def test_to_and_from_opencode(tmp: Path):
         return
     for live in (".opencode/commands/task.md", ".opencode/opencode.json",
                  ".opencode/plugins/llm-agent.js",
+                 ".opencode/plugins/llm-agent-alert/tui.js",
                  ".opencode/hooks/git_guard.py"):
         if not (root / live).is_file():
             fail("opencode", f"missing after the switch: {live}")
@@ -155,6 +156,9 @@ def test_to_and_from_opencode(tmp: Path):
         fail("opencode", "the opencode command set stayed live")
     if not (root / BACKUP / "opencode/.opencode/plugins/llm-agent.js").exists():
         fail("opencode", "the plugin did not reach the backup")
+    alert = Path(".opencode/plugins/llm-agent-alert/tui.js")
+    if (root / alert).exists() or not (root / BACKUP / "opencode" / alert).exists():
+        fail("opencode", "the TUI plugin was not retired to the backup")
     if not mine.exists():
         fail("opencode", "the user's own command was retired")
     if "my-own.md" not in r.stdout:
