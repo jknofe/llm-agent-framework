@@ -7951,19 +7951,22 @@ whose result nobody reads changes nothing.
   copy; `test_context_watch.py` fails when the two differ. A 128k model now
   compacts at about 83k at a clean turn end instead of only through OpenCode's
   own trigger near its limit.
-- **Validation speaks up.** A summary missing the history pointer, the
-  Objective, the Work State or the Next Move leaves the instruction entry
-  `llm-agent-handoff` naming what is missing and where to recover it (notes,
-  task file, the history search). No turn, no retry, no second model call; the
-  next complete summary removes it.
+- **Validation is logged, not told.** 15.7 first wrote an instruction entry
+  `llm-agent-handoff` when a summary lacked the history pointer, the
+  Objective, the Work State or the Next Move. It was removed again inside 15.7
+  (2026-12-09): benchmark hb4 (n=6, opus) showed the summary only ever missed
+  the recovery line, which the `llm-agent-recovery` entry already supplies, so
+  the handoff entry added nothing, and it was the entry that leaked into
+  foreign sessions (below). `validateHandoff` stays and its result is the
+  `validation` field of the `ended` log record; no code writes or removes
+  `llm-agent-handoff`.
 - **One policy judgment.** The server plugin judged only the scaffold's file;
   the terminal plugin judged the merged config. Both now read the effective
   policy from the host's config documents (`ctx.config.get` on the server,
   falling back to the file where the host has none): the scaffold's file must
   hold the framework block and no other document may override it.
 - Tests: `test_context_watch.py` (window scaling, the cap, the copy check),
-  `test_opencode_plugin.py` (new recovery line, the handoff entry put and
-  removed, a global override disables the trigger, a 128k window compacts at
+  `test_opencode_plugin.py` (new recovery line, no handoff entry ever written, a global override disables the trigger, a 128k window compacts at
   90k).
 - `tests/test_opencode_host.py` (added in 15.6) is removed: it needed
   exactly OpenCode 2.4.4 and Linux Landlock, so it skipped on every machine
@@ -7979,7 +7982,7 @@ smoke check on a fresh 15.7 scaffold): one manual compaction, logged
 `## Objective` and every section but left out the recovery line, so
 `recovery: false`. The session then held both entries: `llm-agent-recovery`
 with the exact search line, and `llm-agent-handoff` naming the missing history
-pointer. The live host's config, compaction hook, event stream and
+pointer (that entry was removed later the same day). The live host's config, compaction hook, event stream and
 instruction entries all behaved as the fake host assumes.
 
 **Found by a benchmark, fixed in 15.7 (2026-12-09).** OpenCode 2.4.6 runs one

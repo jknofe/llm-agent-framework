@@ -179,15 +179,14 @@ Pass when all hold:
   recognized; `custom_policy_not_checked` means it was not);
 - each `validation` flag matches the summary as you read it (a `false` flag
   on a section that is there is a validator bug);
-- the entries hold `llm-agent-recovery` with the exact search line, and
-  `llm-agent-handoff` exactly when a flag is `false`, naming those sections;
+- the entries hold `llm-agent-recovery` with the exact search line;
 - across projects (the service shares one plugin instance per project): scaffold
   a second project, run one short call in it before the compaction, and after it
   that project's log holds no record of the first project's session and its
   `.../instructions/entries` for its own session holds no `llm-agent` entry.
 
-A small model may leave out the recovery line or a section; that is the
-model, and the handoff entry is the framework's answer to it. Record the
+A small model may leave out the recovery line or a section; the
+`llm-agent-recovery` entry supplies the line regardless. Record the
 OpenCode version that passed in CONCEPT.md's current section.
 
 Retired benchmarks live in git history: `benchmarks/` at commit `3fe749a` and

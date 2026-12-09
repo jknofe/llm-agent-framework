@@ -229,28 +229,6 @@ export default {
       }
     })
 
-    // A structurally incomplete handoff is told to the agent, at no turn: the
-    // entry names what is missing and where to recover it (section 113).
-    const handoffNotice = async (sessionID, validation) => {
-      const entry = ctx.session.instructions?.entry
-      if (typeof entry?.put !== "function" || validation?.semantics !== "not_checked") return
-      const missing = [["recovery", "the history pointer"], ["goal", "the Objective"],
-        ["workState", "the Work State"], ["nextMove", "the Next Move"]]
-        .filter(([k]) => !validation[k]).map(([, label]) => label)
-      try {
-        if (missing.length) {
-          await entry.put({ sessionID, key: "llm-agent-handoff", value:
-            "The last compaction summary lacks " + missing.join(", ") + ". Before you continue, "
-            + "recover what you need from .ai/notes.md, the task file and the full history: "
-            + recoveryLine(sessionID).replace(/^- /, "") })
-        } else if (typeof entry.remove === "function") {
-          await entry.remove({ sessionID, key: "llm-agent-handoff" })
-        }
-      } catch {
-        log({ event: "handoff_entry_failed", sessionID })
-      }
-    }
-
     const controller = new AbortController()
     if (typeof ctx.event?.subscribe === "function") {
       void (async () => {
@@ -290,7 +268,6 @@ export default {
                 : event.data.native?.messages !== undefined
                   ? { semantics: "native_checkpoint_not_checked" }
                   : validateHandoff(event.data.text, sessionID)
-              await handoffNotice(sessionID, record.validation)
             }
             log(record)
             if (state && active) {
