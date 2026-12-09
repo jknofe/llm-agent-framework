@@ -189,6 +189,22 @@ A small model may leave out the recovery line or a section; the
 `llm-agent-recovery` entry supplies the line regardless. Record the
 OpenCode version that passed in CONCEPT.md's current section.
 
+**Live 150k idle check (2026-12-09, OpenCode 2.4.4, framework `13ce5fc`).**
+In a clean, disposable Cleaning project copy, a root session was driven in a
+visible Herdr tab through two planned-but-unstarted task records and read-only
+analysis. No `/compact` was issued for this checkpoint. The last assistant
+request measured 151,533 input plus cache tokens. The plugin log recorded
+`threshold_crossed`, `eligible`, `request_start`, `request_admitted`, `started`
+and `ended` with the same request ID and `source: framework`. The checkpoint
+used `github-copilot/gpt-6.1-terra`, completed in 10.3 seconds, and carried
+the latest objective, both tasks' planned status and the recovery reference.
+The next request used 23,414 input plus cache tokens. This checks one safe-idle
+root trigger and handoff, not the 85% native fallback, workers, a full Cleaning
+production transcript or net billing savings. The copy's older TUI alert was
+not updated, so this run does not check the alert. Detailed evidence is in the
+private project notes, `.ai/notes/opencode-setup.md`, and the copy's Git-metadata
+compaction log; neither is part of the framework repository.
+
 Retired benchmarks live in git history: `benchmarks/` at commit `3fe749a` and
 `tests/harness-bench/` (`tests/harness-benchmark.md`) at commit `6bd2e92`.
 Their results are summarized in CONCEPT.md Part II.
