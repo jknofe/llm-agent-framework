@@ -177,6 +177,11 @@ def render_update_body(harness: str, arg: str) -> str:
         "     history survives the move.\n")
     if harness == "opencode":
         migrate += (
+            f"   - Framework 15.6 replaces 15.4's `compaction` block (`auto: false`,\n"
+            "     `keep.tokens: 0`) with `auto: true`, `background: false` and\n"
+            "     `keep.tokens: 10000`: OpenCode's own trigger and overflow\n"
+            "     recovery stay as the safety net. A block equal to 15.4's is the\n"
+            "     framework's and is replaced; any other is the project's.\n"
             f"   - Framework 15.4 adds lean `compaction` defaults in `{OPENCODE_DIR}/opencode.json`.\n"
             "     Compare the pre-update backup to the reference. Fill missing fields\n"
             "     from the reference, including `keep.tokens`. If the project set\n"
@@ -579,8 +584,7 @@ def render_opencode_config() -> str:
     # and depth 2 so `worker` can spawn `reviewer` (section 101).
     return json.dumps({"permissions": rules,
                        "instructions": [NOTES_INSTRUCTION],
-                       "compaction": {"auto": False, "background": False,
-                                      "keep": {"tokens": 0}},
+                       "compaction": dict(OPENCODE_COMPACTION),
                        "experimental": {
                            "subagent_depth": OPENCODE_SUBAGENT_DEPTH}},
                       indent=2) + "\n"

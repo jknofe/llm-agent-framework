@@ -28,6 +28,8 @@ import json
 import os
 import sys
 
+# Keep these fixed, including when a model reports a smaller input window.
+# OpenCode's native auto compaction remains the fallback near its limit.
 THRESHOLD = 120_000
 COMPACT_AT = 150_000
 TAIL_BYTES = 2_000_000
@@ -88,16 +90,16 @@ def main():
         tokens = int(tokens or 0)
     except Exception:
         tokens = 0
-    if tokens < THRESHOLD:
-        print("{}")
-        return
-    text = REMINDER.format(k=round(tokens / 1000))
-    out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
-                                  "additionalContext": text}}
+    out = {}
+    if tokens >= THRESHOLD:
+        out["hookSpecificOutput"] = {
+            "hookEventName": "UserPromptSubmit",
+            "additionalContext": REMINDER.format(k=round(tokens / 1000))}
     if opencode:
         reason = ai_status(data.get("cwd")) if tokens >= COMPACT_AT else "below_threshold"
         out["compact"] = reason == "eligible"
         out["compact_reason"] = reason
+        out["compact_at"] = COMPACT_AT
     print(json.dumps(out))
 
 

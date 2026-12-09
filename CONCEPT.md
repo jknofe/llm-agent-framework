@@ -1,6 +1,6 @@
 # Project-Aware LLM Agent Framework: Concept
 
-**State: 2026-12-08, v15.5.** The framework rests on four premises, stated in
+**State: 2026-12-08, v15.7.** The framework rests on four premises, stated in
 Part I. Two are claims about what it does for a project; two are properties of
 the artifact. Everything the generator emits serves one of them or is a
 candidate for removal.
@@ -447,19 +447,30 @@ here, before the template changes.
   none of it is shipped. Copilot has no verified equivalent. They keep
   reading the hub themselves.
 
-### OpenCode handoffs and diagnostics (section 111)
+### OpenCode handoffs and diagnostics (sections 111-113)
 
-Keep the 150k safe-idle trigger. Ask for current work, including work without
-a task file, and the exact recovery reference. Keep one small transcript
-locator in a keyed session instruction; it is not a codebase summary.
-Validate completed lean handoffs structurally, including manual summaries;
-never claim semantic completeness, rewrite history or add a model call.
-Log decisions, admission and actual started, ended and failed events with
-timestamps, IDs, tokens and validation flags only. Omit conversation text and
-provider error messages. Keep bounded rotating logs in Git metadata so they
-cannot dirty `.ai`. Bound session guards; skip new automatic requests at
-capacity rather than evict an in-flight guard. Dispose the observer on unload.
-These APIs apply to OpenCode only; keep the other harnesses unchanged.
+Keep a fixed 150k safe-root-idle trigger with clean `.ai` and no busy
+descendants. OpenCode's native `auto: true` trigger remains the last resort
+near 85% of the input window with the default buffer unset; it may compact
+during work. Keep `background: false` and `keep.tokens: 10000`. Do not scale
+thresholds by model window or query the model catalog. Check session ownership
+at the compaction hook, event loop and root idle; unknown ownership fails
+closed. The server reads the project's own compaction policy, not merged
+config documents; an explicit project policy takes precedence.
+
+Ask for current work, including work without a task file, and the exact
+runnable `opencode session export <id>` recovery reference. Keep one small
+transcript locator in a keyed session instruction; it is not a codebase
+summary. Validate completed lean handoffs structurally, including manual
+summaries. Use OpenCode's Objective heading and accept an explicit `(none)`
+for no active work; never claim semantic completeness, rewrite history or
+add a model call. Log decisions, admission and actual started, ended and
+failed events with timestamps, IDs, tokens and validation flags only. Omit
+conversation text and provider error messages. Keep bounded rotating logs in
+Git metadata so they cannot dirty `.ai`. Bound session guards; skip new
+automatic requests at capacity rather than evict an in-flight guard. Dispose
+the observer on unload. These APIs apply to OpenCode only; keep the other
+harnesses unchanged.
 
 ## What the framework does not claim
 
@@ -568,13 +579,14 @@ With the generated OpenCode compaction profile, the plugin requests a summary
 from 150k input tokens (including cache reads and writes) at a root session's
 idle, with `.ai` clean and no busy descendants. The summary carries the
 current ask, constraints, verified result, next move and a history pointer.
-There is no separate transcript tail or background summary. This profile
-disables OpenCode's own automatic trigger and its overflow retry; manual
-compaction still works. A custom project compaction policy takes precedence
+A 10k verbatim tail survives beside it. Native auto compaction near 85% of
+the input window and overflow retry remain enabled as last resorts, even
+while work is active. A custom project compaction policy takes precedence
 (sections 109 and 110). Other harnesses keep their existing behavior.
-OpenCode's terminal plugin shows a warning at the first root-session step
-at or above 120k with the scaffold profile. It resets after a successful
-compaction and adds no chat turn.
+OpenCode's terminal plugin warns at the first root-session step at or above
+120k when it recognizes the scaffold profile. This warning does not promise
+safe-idle compaction. It resets after a successful compaction and adds no chat
+turn.
 
 Every harness overrides a turn-end block after a few consecutive passes and
 runs hooks only when the repository is the session's working directory, so
@@ -671,6 +683,19 @@ are the reasoning that produced Part I. Where 37 and 38 name `/spec`,
 generalized; their evidence carries over unchanged.
 
 ## Version log
+
+v15.7 fix (2026-12-09, restore the fixed safe-idle threshold and runnable
+history pointer without undoing cross-project isolation. See the dated
+correction appended below. No version bump.)
+
+v15.7 (2026-12-08, OpenCode handoffs that point, scale and speak up, section
+113. The subsequent 15.7 fix supersedes window scaling, the extended recovery
+command and merged-config analysis. The ownership guard remains.)
+
+v15.6 (2026-12-08, align and harden OpenCode handoffs, section 112. Use the
+host's Objective heading and recognize explicitly absent active work; keep
+OpenCode's own trigger and overflow recovery on as the safety net; keep a
+10k verbatim tail; put the handoff instruction in the system part only.)
 
 v15.5 (2026-12-08, observe OpenCode handoffs, section 111. Validates the
 recovery reference and current-work structure after summary completion,
@@ -7863,3 +7888,159 @@ have no equivalent verified summary outcome API and keep their current hooks.
 handoffs, native checkpoints, admission versus outcome, failed requests,
 content exclusion, log rotation and a clean `.ai` after logging. No live
 provider calls or user-session compactions were run for this revision.
+
+## 112. Align and harden OpenCode handoffs (2026-12-08, v15.6)
+
+**Observed.** Two live manual compactions of an isolated copy of a Cleaning
+session used OpenCode 2.4.4's `Objective` heading, not `Goal`. Both preserved
+the latest ask, but only the second included the requested recovery line.
+The recovery instruction entry survived both. The second summary also called
+finished consolidation active, which structural checks cannot detect.
+Copilot Auto routing returned HTTP 400; the session continued on a fallback.
+
+**Change.** Ask for and validate `Objective` instead of `Goal`. An explicit
+`(none)` in the Active subsection is valid when no work remains. Keep the
+existing `goal` log field, recovery entry, 150k trigger and content-free logs.
+The validator still reports structure only; it cannot judge the task's state.
+
+**Checked.** The offline real-host test exercises the 2.4.4 adapter and
+compaction events with outbound TCP denied and no provider call. The plugin
+test covers Objective, a completed task with no active work, missing sections
+and the exact recovery line.
+
+**Review fixes, same version** (a review of 15.4/15.5 against OpenCode's
+compaction docs and current context-engineering guidance: Anthropic's
+"Effective context engineering for AI agents"; compaction at task boundaries
+and relative to the window; rules and critical state kept verbatim outside
+the summary, after "The Compaction Cliff", CIKM 2026).
+
+- **The safety net is back.** OpenCode's docs: `compaction.auto` compacts
+  near the limit and "recover[s] once when a provider rejects a request as too
+  long". 15.4 set it to `false`, so the framework's idle gate was the only
+  trigger, and it cannot fire inside a long single turn, with `.ai` dirty,
+  without `.ai/.git`, or on a model whose window is under 150k: such a session
+  ran into the provider's limit with no recovery. `OPENCODE_COMPACTION` in
+  `agentgen/const.py` is now `{"auto": true, "background": false,
+  "keep": {"tokens": 10000}}`. The idle gate at 150k still fires first on
+  large windows; the lean prompt applies to every summary compaction through
+  the hook, OpenCode's included.
+- **A verbatim tail.** `keep.tokens: 0` left the latest exact details to the
+  summary alone, which section 111 saw drop the latest work. 10k (OpenCode's
+  default is 15k) keeps the last exchanges verbatim at a small per-call cost.
+- **The instruction in the system part only.** `compactHandoff` also pushed
+  it into the transcript as a user message, which then was itself "the latest
+  substantive user ask" the instruction tells the model to carry forward.
+- **Migration.** `write_opencode_config` replaces a block equal to 15.4/15.5's
+  (`OPENCODE_COMPACTION_LEGACY`) and keeps any other custom policy; the
+  server plugin and the terminal plugin accept both blocks as the framework's
+  until an update rewrites the config; the update body says so.
+- Tests: `test_opencode_config.py` (fresh block, legacy replaced, a
+  project's own `auto: false` kept), `test_opencode_plugin.py` (no transcript
+  message, a buffer is a custom policy, the terminal plugin warns under the
+  legacy block).
+
+## 113. OpenCode handoffs that point, scale and speak up (2026-12-08, v15.7)
+
+**Source.** The improvement half of the 15.4/15.5 review (section 112 holds
+the fixes), against the same guidance: load content just in time through
+light references rather than carrying it; size compaction to the model's
+window (the 2026 syntheses put the trigger around 60-70% of it); and a check
+whose result nobody reads changes nothing.
+
+**Change.**
+
+- **A pointer, not a payload.** `opencode session export <id>` returns the
+  whole session, often hundreds of thousands of tokens; an agent that read it
+  would undo the compaction. The recovery line now reads `Full history
+  (read-only, large; search it, never read it whole): opencode session export
+  <id> | grep -n -i <term>`, in the prompt, the instruction entry and the
+  validator alike.
+- **One source, scaled to the window.** `context_watch.py` holds the
+  thresholds (120k reminder, 150k compaction) and scales them for a known
+  window: the reminder at 50%, compaction at 65%, never above the caps. The
+  plugin passes the window (the model's input limit, capped at its context
+  limit, from `ctx.model.list()`, cached per model) and takes `compact_at`
+  from the script instead of its own literal. The terminal plugin keeps its
+  copy; `test_context_watch.py` fails when the two differ. A 128k model now
+  compacts at about 83k at a clean turn end instead of only through OpenCode's
+  own trigger near its limit.
+- **Validation is logged, not told.** 15.7 first wrote an instruction entry
+  `llm-agent-handoff` when a summary lacked the history pointer, the
+  Objective, the Work State or the Next Move. It was removed again inside 15.7
+  (2026-12-09): benchmark hb4 (n=6, opus) showed the summary only ever missed
+  the recovery line, which the `llm-agent-recovery` entry already supplies, so
+  the handoff entry added nothing, and it was the entry that leaked into
+  foreign sessions (below). `validateHandoff` stays and its result is the
+  `validation` field of the `ended` log record; no code writes or removes
+  `llm-agent-handoff`.
+- **One policy judgment.** The server plugin judged only the scaffold's file;
+  the terminal plugin judged the merged config. Both now read the effective
+  policy from the host's config documents (`ctx.config.get` on the server,
+  falling back to the file where the host has none): the scaffold's file must
+  hold the framework block and no other document may override it.
+- Tests: `test_context_watch.py` (window scaling, the cap, the copy check),
+  `test_opencode_plugin.py` (new recovery line, no handoff entry ever written, a global override disables the trigger, a 128k window compacts at
+  90k).
+- `tests/test_opencode_host.py` (added in 15.6) is removed: it needed
+  exactly OpenCode 2.4.4 and Linux Landlock, so it skipped on every machine
+  the framework is developed on and had no CI to run in, while costing
+  upkeep. It did not find the `Goal`/`Objective` bug; two live compactions
+  did. TESTING.md's Layer 2 now has an OpenCode compaction smoke check that
+  does the same against the installed binary on any OS, for two or three
+  calls on a small model.
+
+**Checked live** (2026-12-08, OpenCode 2.4.6, `claude-agent/haiku`, the
+smoke check on a fresh 15.7 scaffold): one manual compaction, logged
+`started` and `ended` with `semantics: not_checked`; Haiku's summary used
+`## Objective` and every section but left out the recovery line, so
+`recovery: false`. The session then held both entries: `llm-agent-recovery`
+with the exact search line, and `llm-agent-handoff` naming the missing history
+pointer (that entry was removed later the same day). The live host's config, compaction hook, event stream and
+instruction entries all behaved as the fake host assumes.
+
+**Found by a benchmark, fixed in 15.7 (2026-12-09).** OpenCode 2.4.6 runs one
+shared background service; `opencode run`, `opencode api` and the TUIs go
+through it, and it keeps one plugin instance per project directory loaded.
+Every instance received every session's events and hooks and acted on all of
+them: in one benchmark clone the compaction log held 9 records of its own
+session and 8 of other sessions, and six sessions of projects on 15.3 carried
+an `llm-agent-handoff` entry written by 15.7 instances. The server plugin now
+acts only on sessions whose `ctx.session.get({ sessionID }).location.directory`
+resolves (real path, so macOS `/tmp` equals `/private/tmp`) to its own
+directory: the event loop, the `compaction` hook and the idle hook all ask
+first, and a failed lookup does nothing for that session, no record and no
+entry. The answer is cached per session in a bounded map apart from the
+per-session state, so foreign sessions never take its 256 slots from own
+ones; a sub-agent session lives in its parent's directory and counts as own.
+The terminal plugin is unaffected: it reacts to its own TUI's data store, which
+holds only that project's sessions. `test_opencode_plugin.py` adds a foreign
+session, a failed lookup and a session without location (no record, no entry,
+no hook change) next to an own session that still logs; it fails on 15.7
+without the guard.
+
+**Checked live** (2026-12-09, OpenCode 2.4.6, `claude-agent/haiku`): two fresh
+scaffolds A and B, one short run in each, one manual compaction of B's
+session. B's log held `started` and `ended` for B's session; A's log held only
+its own `decision` record, nothing of B's session; A's instruction entries
+were empty while B's held `llm-agent-recovery` and `llm-agent-handoff`.
+
+**Not measured.** As with 15.4-15.6, no token A/B against `foxtrot` yet. The
+host-level paths (`ctx.config.get`, `ctx.model.list` on a live server) are
+covered by fakes only; their fallbacks keep 15.6's behavior when the host
+lacks them.
+
+## 15.7 correction: safe-idle compaction without window scaling (2026-12-09)
+
+Keep 15.6's fixed 150k safe-root-idle trigger alongside OpenCode's native
+`auto: true` last resort (default buffer unset, 10k kept tokens). The 15.7
+window-relative threshold and model catalog query could trigger early on
+small windows and added an unnecessary host dependency. Restore the exact
+runnable `opencode session export <id>` reference; agents may choose how to
+search the export instead of copying a literal `<term>` placeholder. Do not
+interpret merged config documents in the server hook: a project's explicit
+policy is the guard, while a different effective override is an operator
+configuration issue. Retain the per-session directory guard because OpenCode
+can deliver another project's events to the same plugin instance. No model
+call validates semantic fidelity; structural flags and content-free logs
+remain observational. This corrects 15.7 without incrementing the committed
+framework version.

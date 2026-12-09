@@ -1,6 +1,11 @@
 // OpenCode's step events let the terminal warn before the server's idle hook.
 const WARN_AT = 120_000
 const COMPACT_AT = 150_000
+const TAIL = 10000
+// Same test as the server plugin's: OpenCode's trigger on with the short tail,
+// or 15.4/15.5's block until an update replaces it.
+const frameworkPolicy = (c) => c.buffer === undefined && c.background === false
+  && ((c.auto !== false && c.tail === TAIL) || (c.auto === false && c.tail === 0))
 
 export default {
   id: "llm-agent-compaction-alert",
@@ -26,11 +31,10 @@ export default {
           const { keep, ...settings } = info.compaction
           Object.assign(policy, settings)
           if (keep?.tokens !== undefined) policy.tail = keep.tokens
-          if (path?.replaceAll("\\", "/").endsWith("/.opencode/opencode.json") && settings.auto === false
-              && settings.background === false && keep?.tokens === 0) scaffold = true
+          if (path?.replaceAll("\\", "/").endsWith("/.opencode/opencode.json")
+              && frameworkPolicy({ ...settings, tail: keep?.tokens })) scaffold = true
         }
-        if (!scaffold || policy.auto !== false || policy.background !== false
-            || policy.tail !== 0 || policy.buffer !== undefined) return
+        if (!scaffold || !frameworkPolicy(policy)) return
         if (disposed) return
         const compacted = warned.get(sessionID) !== warning
         const status = compacted

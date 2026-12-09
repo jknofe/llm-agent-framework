@@ -1,7 +1,7 @@
 // OpenCode V2 plugin: shared hooks, lean handoffs and compaction diagnostics.
 // Missing scripts or host APIs pass. Diagnostics never admit a message turn.
 import { spawnSync } from "node:child_process"
-import { appendFileSync, existsSync, readFileSync, renameSync, statSync } from "node:fs"
+import { appendFileSync, existsSync, readFileSync, realpathSync, renameSync, statSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
 
@@ -18,12 +18,19 @@ function run(directory, script, payload) {
   })
 }
 
-// An explicit project compaction policy takes precedence over the framework's.
+// The framework's compaction policy (CONCEPT.md section 112): OpenCode's own
+// trigger stays on as the safety net, with a short verbatim tail. 15.4/15.5's
+// block (auto off, no tail) still counts as the framework's until an update.
+// Any other explicit project policy takes precedence over the framework's.
+const TAIL = 10000
+const frameworkPolicy = (c) => c !== undefined && c !== null && c.buffer === undefined
+  && c.background === false
+  && ((c.auto !== false && c.keep?.tokens === TAIL) || (c.auto === false && c.keep?.tokens === 0))
+
 function leanCompaction(directory) {
   try {
     const { compaction } = JSON.parse(readFileSync(join(directory, ".opencode/opencode.json"), "utf8"))
-    return compaction?.auto === false && compaction.background === false
-      && compaction.keep?.tokens === 0 && compaction.buffer === undefined
+    return frameworkPolicy(compaction)
   } catch {
     return false
   }
@@ -37,15 +44,16 @@ function compactHandoff(event) {
     "Keep the current ask, still-applicable constraints, last verified result, and next action or open question.",
     "Include the latest user corrections and the assistant's latest substantive progress, not just older task state.",
     "An active task file is relevant only if it belongs to the current work. The current work may be inline planning, a fix, or a question.",
-    "Under ## Goal state the current ask. Under ## Work State report current active, completed or blocked work. Under ## Next Move state the next action or that nothing remains.",
+    "Under ## Objective state the current ask. Under ## Work State report current active, completed or blocked work; say (none) when there is no active work. Under ## Next Move state the next action or that nothing remains.",
     "Omit completed or unrelated prior threads and facts recoverable from project notes or task files. Link only files needed to continue.",
     "Aim for 1,000–2,000 visible tokens if needed, shorter when enough. Use OpenCode's required headings and omit inapplicable sections.",
     "Under ## Relevant Files, copy this recovery line exactly, even if there are no files. This is a required recovery reference, not session setup to omit:",
     recoveryLine(event.sessionID),
     "Return the handoff only. Do not call tools or continue the work.",
   ].join("\n")
+  // System only: as a transcript message it would itself become the latest
+  // user ask the handoff is told to carry forward.
   event.system.push({ type: "text", text: instruction })
-  event.messages.push({ role: "user", content: [{ type: "text", text: instruction }] })
 }
 
 // Structural checks are not a semantic judgment of whether the latest work survived.
@@ -61,13 +69,14 @@ function validateHandoff(text, sessionID) {
   const populated = (lines) => lines.some((line) =>
     line.trim() && !/^###?\s/.test(line) && !/^[-*\s]*(\(none\)|\[.*\])\s*$/i.test(line))
   const meaningful = (name) => populated(sections.get(name) ?? [])
+  const explicitNone = (lines) => lines.some((line) => /^\s*[-*]?\s*\(none\)\s*$/i.test(line))
   const active = (sections.get("## Work State") ?? []).join("\n")
     .split(/^### Active[ \t]*$/m)[1]?.split(/^### /m)[0] ?? ""
   return {
     recovery: (sections.get("## Relevant Files") ?? []).includes(recoveryLine(sessionID)),
-    goal: meaningful("## Goal"),
-    workState: meaningful("## Work State"),
-    active: populated(active.split("\n")),
+    goal: meaningful("## Objective"),
+    workState: meaningful("## Work State") || explicitNone(sections.get("## Work State") ?? []),
+    active: populated(active.split("\n")) || explicitNone(active.split("\n")),
     nextMove: meaningful("## Next Move"),
     semantics: "not_checked",
   }
@@ -121,6 +130,27 @@ export default {
       .find((dir) => dir && existsSync(join(dir, HOOKS)))
     if (!directory) return
     const log = compactionLog(directory)
+    // One OpenCode service loads one plugin instance per project directory and
+    // sends it every session's events and hooks; act only on sessions whose
+    // location is this project (section 113). A failed lookup is not cached.
+    const real = (dir) => {
+      try { return realpathSync(dir) } catch { return resolve(dir) }
+    }
+    const mine = new Set([ctx.location.directory, directory].filter(Boolean).map(real))
+    const owners = new Map()
+    const own = async (sessionID) => {
+      if (owners.has(sessionID)) return owners.get(sessionID)
+      try {
+        const dir = (await ctx.session.get({ sessionID }))?.location?.directory
+        if (typeof dir !== "string" || !dir) return false
+        if (owners.size >= MAX_SESSIONS * 4) owners.clear()
+        const answer = mine.has(real(dir))
+        owners.set(sessionID, answer)
+        return answer
+      } catch {
+        return false
+      }
+    }
     const sessions = new Map()
     // Keep the pre-existing .ai one-shot guard independent of diagnostics capacity.
     const told = new Set()
@@ -141,6 +171,7 @@ export default {
     }
 
     await ctx.session.hook("compaction", async (event) => {
+      if (!(await own(event.sessionID))) return
       if (!leanCompaction(directory)) return
       compactHandoff(event)
       // Unlike the model-written summary, this exact pointer survives deterministically.
@@ -164,8 +195,10 @@ export default {
           if (event.type === "session.deleted") {
             sessions.delete(sessionID)
             told.delete(sessionID)
+            owners.delete(sessionID)
             continue
           }
+          if (!(await own(sessionID))) continue
           const state = stateFor(sessionID)
           if (event.type === "session.compaction.started") {
             const source = state?.requestID === event.data.inputID && state?.requestID
@@ -235,11 +268,6 @@ export default {
       } catch {
         return decision(sessionID, state, "context_failed")
       }
-      if (tokens >= 150000 && state.threshold !== last?.id) {
-        state.threshold = last?.id
-        log({ event: "threshold_crossed", sessionID, tokens, assistantID: last?.id })
-      }
-      if (blocker && blocker !== "descendants_unknown") return decision(sessionID, state, blocker, tokens, last?.id)
       const result = run(directory, "context_watch.py", { context_tokens: tokens, cwd: directory })
       let verdict
       try {
@@ -248,11 +276,17 @@ export default {
       } catch {
         return decision(sessionID, state, "watch_failed", tokens, last?.id)
       }
+      const compactAt = 150000
+      if (tokens >= compactAt && state.threshold !== last?.id) {
+        state.threshold = last?.id
+        log({ event: "threshold_crossed", sessionID, tokens, compactAt, assistantID: last?.id })
+      }
+      if (blocker && blocker !== "descendants_unknown") return decision(sessionID, state, blocker, tokens, last?.id)
       const reason = !leanCompaction(directory) ? "custom_policy"
         : !last?.id ? "no_assistant"
         : blocker ?? (checkpoint ? "checkpoint_present"
           : state.compacted === last.id ? "already_requested"
-          : tokens < 150000 ? "below_threshold"
+          : tokens < compactAt ? "below_threshold"
           : !existsSync(join(directory, ".ai/.git")) ? "no_ai_repo"
           : verdict.compact_reason ?? (verdict.compact ? "eligible" : "ai_not_clean"))
       decision(sessionID, state, reason, tokens, last?.id)
@@ -293,6 +327,7 @@ export default {
     }
 
     await ctx.session.hook("experimental.idle", async ({ sessionID, background }) => {
+      if (!(await own(sessionID))) return
       let session
       try {
         session = await ctx.session.get({ sessionID })

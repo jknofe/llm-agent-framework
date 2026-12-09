@@ -21,7 +21,7 @@ INIT = REPO / "init_agent.py"
 DRIVER = r"""
 import { pathToFileURL } from "node:url"
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-const [plugin, root] = process.argv.slice(2)
+const [plugin, root, foreignRoot] = process.argv.slice(2)
 import { execSync } from "node:child_process"
 globalThis.__clean = () => execSync(`git -C ${root}/.ai add -A && git -C ${root}/.ai -c user.name=t -c user.email=t@t commit -qm c`)
 const mod = (await import(pathToFileURL(plugin).href)).default
@@ -40,6 +40,9 @@ const emit = async (type, data) => {
 }
 let compactFailed = false
 let ctxTokens = { input: 5, cache: { read: 30000, write: 0 } }
+let ctxModel
+let modelLookups = 0
+let configDocs
 let messageID = "msg_1"
 let checkpoint
 let listFailed = false
@@ -57,10 +60,16 @@ const cleanup = await mod.setup({
     },
   }) },
   tool: { hook: async (name, fn) => { hooks[name] = fn } },
+  model: { list: async () => { modelLookups++; return [{ providerID: "fx", id: "small", limit: { context: 128000 } }] } },
+  config: { get: async () => configDocs },
   session: {
     hook: async (name, fn) => { hooks[name] = fn },
-    get: async ({ sessionID }) =>
-      sessionID === "child" ? { parentID: "root" } : {},
+    get: async ({ sessionID }) => {
+      if (sessionID === "lookup_fails") throw new Error("unavailable")
+      if (sessionID === "no_location") return {}
+      const location = { directory: sessionID.startsWith("foreign") ? foreignRoot : root + "/../" + root.split("/").pop() }
+      return sessionID === "child" ? { parentID: "root", location } : { location }
+    },
     list: async ({ parentID, cursor }) => {
       if (listFailed) throw new Error("list unavailable")
       if (cursor) return { data: sessions.filter((s) => s.parentID === "s1") }
@@ -68,7 +77,7 @@ const cleanup = await mod.setup({
       return { data: sessions.filter((s) => s.parentID === parentID) }
     },
     synthetic: async (m) => { synthetic.push(m) },
-    context: async () => [{ type: "user" }, { type: "assistant", id: messageID, tokens: ctxTokens },
+    context: async () => [{ type: "user" }, { type: "assistant", id: messageID, tokens: ctxTokens, model: ctxModel },
       ...(checkpoint ? [checkpoint] : [])],
     compact: async (input) => {
       requested.push(input)
@@ -157,13 +166,17 @@ await idle("s1")
 await idle("s1")
 out.guard = actions.slice()
 await emit("session.compaction.started", { sessionID: "s1", reason: "manual", inputID: requested.at(-1).id })
-const valid = "## Goal\n- Current change\n## Work State\n### Active\n- Implement it\n## Next Move\n1. Test it\n## Relevant Files\n- Full history (read-only): `opencode session export s1`"
+const valid = "## Objective\n- Current change\n## Work State\n### Active\n- Implement it\n## Next Move\n1. Test it\n## Relevant Files\n- Full history (read-only): `opencode session export s1`"
 await emit("session.compaction.ended", { sessionID: "s1", reason: "manual", text: valid, tokens: { input: 150000 } })
+const completed = valid.replace("export s1`", "export completed`").replace("- Implement it", "- (none)")
+await emit("session.compaction.ended", { sessionID: "completed", reason: "manual", text: completed })
+await emit("session.compaction.ended", { sessionID: "legacy", reason: "manual", text: valid.replace("export s1`", "export legacy`").replace("## Objective", "## Goal") })
 await emit("session.compaction.started", { sessionID: "manual", reason: "manual", inputID: "msg_manual" })
-await emit("session.compaction.ended", { sessionID: "manual", reason: "manual", text: "## Relevant Files\n- Full history (read-only): `opencode session export WRONG`\n## Goal\n(none)\n## Work State\n### Active\n\n## Next Move\n[placeholder]" })
+await emit("session.compaction.ended", { sessionID: "manual", reason: "manual", text: "## Relevant Files\n- Full history (read-only): `opencode session export WRONG`\n## Objective\n(none)\n## Work State\n### Active\n\n## Next Move\n[placeholder]" })
 await emit("session.compaction.started", { sessionID: "manual", reason: "manual", inputID: "msg_failure" })
 await emit("session.compaction.failed", { sessionID: "manual", reason: "manual", error: { type: "compaction.failed", message: "PRIVATE_API_KEY" } })
 await emit("session.compaction.ended", { sessionID: "native", reason: "manual", text: "PRIVATE_SUMMARY", native: { messages: [] } })
+out.handoffEntries = entries.filter((e) => e[1] === "llm-agent-handoff")
 out.logs = readFileSync(`${root}/.ai/.git/llm-agent-compaction.jsonl`, "utf8").trim().split("\n").map(JSON.parse)
 out.aiCleanAfterLogs = execSync(`git -C ${root}/.ai status --porcelain`, { encoding: "utf8" })
 checkpoint = { type: "compaction", status: "completed", tokens: ctxTokens }
@@ -171,7 +184,7 @@ await idle("s1")
 out.back = { entries: entries.slice(), actions: actions.slice() }
 const configPath = `${root}/.opencode/opencode.json`
 const config = JSON.parse(readFileSync(configPath, "utf8"))
-config.compaction.auto = true
+config.compaction.buffer = "25%"
 writeFileSync(configPath, JSON.stringify(config))
 checkpoint = undefined
 messageID = "msg_2"
@@ -180,8 +193,28 @@ const override = compaction()
 await hooks.compaction(override)
 out.override = { actions: actions.slice(), system: override.system }
 await emit("session.compaction.ended", { sessionID: "custom", reason: "manual", text: "PRIVATE_CUSTOM" })
-config.compaction.auto = false
+delete config.compaction.buffer
 writeFileSync(configPath, JSON.stringify(config))
+// An unrelated global document does not change the scaffold file read by this hook.
+configDocs = [
+  { type: "document", path: `${root}/.opencode/opencode.json`, info: { compaction: config.compaction } },
+  { type: "document", path: "/global/opencode.json", info: { compaction: { buffer: "25%" } } },
+]
+messageID = "msg_merged"
+const beforeMerged = requested.length
+await idle("merged")
+out.mergedRequests = requested.length - beforeMerged
+configDocs = [{ type: "document", path: `${root}/.opencode/opencode.json`, info: { compaction: config.compaction } }]
+// Even with a 128k window, 90k does not request safe-idle compaction.
+ctxModel = { providerID: "fx", id: "small" }
+ctxTokens = { input: 10, cache: { read: 90000, write: 0 } }
+messageID = "msg_small"
+await idle("small")
+out.smallRequests = requested.filter((r) => r.sessionID === "small").length
+out.modelLookups = modelLookups
+ctxModel = undefined
+configDocs = undefined
+ctxTokens = { input: 10, cache: { read: 150000, write: 20000 } }
 messageID = "msg_failed"
 compactFailed = true
 await idle("s1")
@@ -189,6 +222,22 @@ await idle("s1")
 out.failedRequests = requested.filter((r) => r.sessionID === "s1").length
 out.logs = readFileSync(`${root}/.ai/.git/llm-agent-compaction.jsonl`, "utf8").trim().split("\n").map(JSON.parse)
 const logPath = `${root}/.ai/.git/llm-agent-compaction.jsonl`
+// Another project's sessions reach this instance too: no record, no entry.
+const entriesBefore = entries.length
+const logBefore = readFileSync(logPath, "utf8")
+for (const id of ["foreign_1", "lookup_fails", "no_location"]) {
+  await emit("session.compaction.started", { sessionID: id, reason: "manual", inputID: "msg_f" })
+  await emit("session.compaction.ended", { sessionID: id, reason: "manual", text: "## Objective\nx" })
+  await emit("session.compaction.failed", { sessionID: id, reason: "manual", error: { type: "compaction.failed" } })
+  const foreignHook = compaction()
+  foreignHook.sessionID = id
+  await hooks.compaction(foreignHook)
+  if (foreignHook.system.length) out.foreignHookActed = true
+  await hooks["experimental.idle"]({ sessionID: id, background: [] })
+}
+out.foreignQuiet = readFileSync(logPath, "utf8") === logBefore && entries.length === entriesBefore
+await emit("session.compaction.started", { sessionID: "own_after", reason: "manual", inputID: "msg_own" })
+out.ownLogged = readFileSync(logPath, "utf8").includes("own_after")
 writeFileSync(logPath, "x".repeat(262144))
 await emit("session.compaction.failed", { sessionID: "manual", reason: "manual", error: { type: "compaction.failed", message: "PRIVATE_API_KEY" } })
 out.rotated = readFileSync(logPath + ".1", "utf8").length
@@ -211,7 +260,7 @@ const tui = (await import(new URL("./llm-agent-alert/tui.js", pathToFileURL(plug
 const listeners = new Map()
 const toasts = []
 const location = { directory: root }
-const profile = { auto: false, background: false, keep: { tokens: 0 } }
+const profile = { auto: true, background: false, keep: { tokens: 10000 } }
 const document = (info, path = configPath) => ({ type: "document", path, info: { compaction: info } })
 let documents = [document(profile)]
 const stop = tui.setup({
@@ -235,10 +284,12 @@ await Promise.all([step("s1", 120000), step("s1", 130000)])
 await step("s1", 150000)
 listeners.get("session.compaction.ended")({ data: { sessionID: "s1" } })
 await step("s1", 151000)
-documents = [document(profile), document({ auto: true }, "/different/opencode.json")]
+documents = [document(profile), document({ buffer: "25%" }, "/different/opencode.json")]
 await step("custom", 130000)
 documents = [document(profile, "/global/opencode.json")]
 await step("unscaffolded", 130000)
+documents = [document({ auto: false, background: false, keep: { tokens: 0 } })]
+await step("legacy", 130000)
 stop()
 out.alert = { toasts, listeners: listeners.size }
 console.log(JSON.stringify(out))
@@ -275,20 +326,26 @@ def main():
         driver.write_text(DRIVER)
         r = subprocess.run(
             ["node", str(driver),
-             str(root / ".opencode/plugins/llm-agent.js"), str(root)],
+             str(root / ".opencode/plugins/llm-agent.js"), str(root),
+             str(Path(tmp) / "other")],
             capture_output=True, text=True)
         if r.returncode != 0:
             print(f"FAIL: driver exit {r.returncode}: {r.stderr}")
             return 1
         out = json.loads(r.stdout)
 
+    if not out["foreignQuiet"] or out.get("foreignHookActed"):
+        fail("foreign or unresolvable sessions must leave no record, entry or hook change")
+    if not out["ownLogged"]:
+        fail("an own session's compaction event must still be logged")
     if out["hooks"] != ["compaction", "execute.before", "experimental.idle"]:
         fail(f"registered hooks: {out['hooks']}")
     handoff = out["handoff"]
     prompt = handoff["system"][0]["text"]
     if ("opencode session export ses_full_history" not in prompt
-            or "## Relevant Files" not in prompt or "latest substantive user ask" not in prompt
-            or handoff["messages"] != [{"role": "user", "content": handoff["system"]}]
+            or "## Objective" not in prompt or "## Relevant Files" not in prompt
+            or "latest substantive user ask" not in prompt or "Do not call tools" not in prompt
+            or handoff["messages"] != []
             or handoff["options"] != {"maxTokens": 32000} or "result" in handoff):
         fail(f"lean prompt should augment the native summary request: {handoff}")
     if out["recovery"] != [["put", "llm-agent-recovery", "- Full history (read-only): `opencode session export ses_full_history`"]]:
@@ -301,12 +358,16 @@ def main():
     if (ended[0]["source"] != "framework" or not all(ended[0]["validation"][k] for k in ("recovery", "goal", "workState", "active", "nextMove"))
             or ended[0]["validation"]["semantics"] != "not_checked"):
         fail(f"framework outcome not validated: {ended[0]}")
-    if ended[1]["source"] != "unattributed_manual" or any(ended[1]["validation"][k] for k in ("recovery", "goal", "workState", "active", "nextMove")):
-        fail(f"malformed manual handoff not rejected: {ended[1]}")
-    if ended[2]["validation"] != {"semantics": "native_checkpoint_not_checked"}:
-        fail(f"native checkpoint incorrectly validated: {ended[2]}")
-    if ended[3]["validation"] != {"semantics": "custom_policy_not_checked"}:
-        fail(f"custom policy incorrectly validated: {ended[3]}")
+    if not all(ended[1]["validation"][k] for k in ("recovery", "goal", "workState", "active", "nextMove")):
+        fail(f"completed handoff with no active work not validated: {ended[1]}")
+    if ended[2]["validation"]["goal"] or not ended[2]["validation"]["recovery"]:
+        fail(f"missing Objective not detected: {ended[2]}")
+    if ended[3]["source"] != "unattributed_manual" or any(ended[3]["validation"][k] for k in ("recovery", "goal", "workState", "active", "nextMove")):
+        fail(f"malformed manual handoff not rejected: {ended[3]}")
+    if ended[4]["validation"] != {"semantics": "native_checkpoint_not_checked"}:
+        fail(f"native checkpoint incorrectly validated: {ended[4]}")
+    if ended[5]["validation"] != {"semantics": "custom_policy_not_checked"}:
+        fail(f"custom policy incorrectly validated: {ended[5]}")
     if (out["aiCleanAfterLogs"] or out["rotated"] != 262144 or out["failedRequests"] != 2
             or "PRIVATE" in json.dumps(logs) or "private-provider-error" in json.dumps(logs)
             or any("timestamp" not in r for r in logs)
@@ -355,10 +416,17 @@ def main():
         fail(f"checkpoint usage must not trigger compaction: {back}")
     if out["override"] != {"actions": out["after_clean"], "system": []}:
         fail(f"explicit built-in compaction policy must take precedence: {out['override']}")
+    if out["handoffEntries"]:
+        fail(f"no llm-agent-handoff entry may be written, even on a failed validation: {out['handoffEntries']}")
+    if out["mergedRequests"] != 1:
+        fail("the scaffold policy must still trigger at 150k regardless of config documents")
+    if out["smallRequests"] != 0 or out["modelLookups"] != 0:
+        fail(f"a 128k window must not trigger safe-idle compaction at 90k: {out['smallRequests']} request(s)")
     alert = out["alert"]
     toasts = alert["toasts"]
-    if (len(toasts) != 2 or alert["listeners"] != 0
-            or any(t["sessionID"] != "s1" or t["variant"] != "warning" for t in toasts)
+    if (len(toasts) != 3 or alert["listeners"] != 0
+            or [t["sessionID"] for t in toasts] != ["s1", "s1", "legacy"]
+            or any(t["variant"] != "warning" for t in toasts)
             or not toasts[0]["message"].startswith("120k input tokens")
             or "threshold is reached" not in toasts[1]["message"]):
         fail(f"TUI warns once per compaction cycle for a scaffolded root session: {alert}")

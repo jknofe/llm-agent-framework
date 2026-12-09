@@ -390,44 +390,46 @@ obedience:
   fresh session for the next unrelated topic, delegates larger tasks to the
   `worker`. It adds no turn. On OpenCode it also acts: from 150k, at a
   root session's idle with `.ai` clean and no busy descendants, the plugin
-  requests compaction. The 150k gate counts cache reads and writes. Claude
-  Code gets the reminder only; Copilot gets the `AGENTS.md` rule only.
-- **OpenCode compaction profile.** The scaffold keeps no verbatim transcript
-  tail and writes no speculative background summary. The prompt asks for
-  the latest substantive ask and a recovery command,
-  `opencode session export <session-id>`. Earlier messages remain stored.
-  The visible summary target is 1,000–2,000 tokens when needed; the model's
-  generation budget stays intact. This applies to OpenCode summaries, not
-  provider-native encrypted checkpoints. The plugin checks the completed
-  summary for the exact recovery line under Relevant Files and populated
-  Goal, Work State and Next Move sections, including manual summaries. These
-  are structural checks, not proof that every current requirement survived.
-  A keyed session instruction keeps the exact recovery line independently
-  of the model-written summary. Validation never rewrites history, retries
-  compaction or adds a model call.
+  requests compaction. The gate counts cache reads and writes. The
+  thresholds stay at 120k and 150k even for a smaller model window;
+  OpenCode's native automatic compaction handles the model limit. The terminal
+  plugin uses the same fixed thresholds. Claude Code gets the reminder only;
+  Copilot gets the `AGENTS.md` rule only.
+- **OpenCode compaction profile.** The scaffold uses `auto: true`, leaves
+  `buffer` unset (OpenCode's native trigger near 85% of the input window),
+  sets `background: false`, and keeps a 10k verbatim tail (`keep.tokens: 10000`).
+  Native automatic compaction and its overflow retry are a last resort: they
+  can run during work, including in a worker, or when `.ai` is dirty. The
+  framework's own request waits for a root idle at 150k with clean `.ai` and
+  no busy descendants. Neither path guarantees a semantically complete summary.
+
+  The prompt asks for the latest substantive ask and an exact, runnable
+  recovery reference, `opencode session export <session-id>`: the export is
+  the whole session. Earlier messages remain stored. The visible summary
+  target is 1,000-2,000 tokens when needed; the generation budget stays intact.
+  This applies to OpenCode summaries, not provider-native encrypted checkpoints.
+  The plugin checks the completed summary for the exact recovery line under
+  Relevant Files and populated Objective, Work State and Next Move sections,
+  including manual summaries. Active may say `(none)` when work is complete.
+  These are structural checks, not proof that every requirement survived. A
+  keyed session instruction keeps the recovery line independent of the model.
+  Validation does not rewrite history, retry compaction or add a model call.
 
   Diagnostics record threshold crossings, skip reasons, request admission
-  and actual started/ended/failed events. The log distinguishes framework
-  requests from external manual requests even though OpenCode calls both
-  `manual`. It contains timestamps, IDs, token counts and validation flags,
-  never prompts, summaries or provider error messages. Read it with
+  and actual started/ended/failed events, with timestamps, IDs, token counts
+  and validation flags but no prompts, summaries or provider error messages.
+  Read the rotating log in `.ai`'s Git metadata with
   `cat "$(git -C .ai rev-parse --path-format=absolute --git-path llm-agent-compaction.jsonl)"`.
-  The log lives in `.ai`'s Git metadata, so it does not dirty `.ai` or the
-  host repo. It rotates at 256 KiB with one previous file. An unavailable
-  logger or event stream fails open; missed events remain unknown. Session
-  state is capped at 256 entries; at capacity, new automatic requests stop
-  rather than evict an in-flight guard. Deleted sessions free their entries.
-  The terminal UI shows a warning once per compaction cycle when a root
-  session reaches 120k input tokens. If one step crosses 150k directly,
-  the warning reports that the compaction threshold has already been reached.
-
-  The built-in automatic trigger is off, which also disables OpenCode 2.4.4's
-  automatic overflow retry. Use `/compact` if a request outgrows the model
-  before the idle gate can run. Re-init and `/framework-update` keep a custom
-  project policy (`buffer`, `auto`, `background` or `keep.tokens`) that differs
-  from the scaffold's. The plugin leaves such a policy in charge. Keep other
-  global or managed compaction overrides and hooks out of locations that use
-  the scaffold profile; the framework does not edit those settings.
+  The server plugin reads only the project's own compaction policy, not merged
+  global or managed config. It checks session ownership so another project's
+  events cannot cause requests, log entries or instructions here. At 256
+  guarded sessions it skips new requests rather than evict an in-flight guard.
+  The terminal UI warns once per cycle at 120k for a recognized root-session
+  scaffold profile; it does not promise a safe-idle compaction will be possible.
+  If a step crosses 150k directly, it reports that the threshold was reached.
+  Re-init and `/framework-update` replace 15.4/15.5's block (`auto: false`,
+  no tail) while preserving a different project policy. Avoid conflicting
+  global or managed overrides when relying on this profile.
 - `git_guard.py` (before a shell command) blocks the two git guardrails at
   the shell: merging into the default branch (`git merge` while on it,
   `git push` targeting it, `gh pr merge`) and any commit whose message, or
