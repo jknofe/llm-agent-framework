@@ -1,7 +1,7 @@
 // OpenCode V2 plugin: shared hooks, lean handoffs and compaction diagnostics.
 // Missing scripts or host APIs pass. Diagnostics never admit a message turn.
 import { spawnSync } from "node:child_process"
-import { appendFileSync, existsSync, readFileSync, renameSync, statSync } from "node:fs"
+import { appendFileSync, existsSync, readFileSync, realpathSync, renameSync, statSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
 
@@ -174,6 +174,27 @@ export default {
       .find((dir) => dir && existsSync(join(dir, HOOKS)))
     if (!directory) return
     const log = compactionLog(directory)
+    // One OpenCode service loads one plugin instance per project directory and
+    // sends it every session's events and hooks; act only on sessions whose
+    // location is this project (section 114). A failed lookup is not cached.
+    const real = (dir) => {
+      try { return realpathSync(dir) } catch { return resolve(dir) }
+    }
+    const mine = new Set([ctx.location.directory, directory].filter(Boolean).map(real))
+    const owners = new Map()
+    const own = async (sessionID) => {
+      if (owners.has(sessionID)) return owners.get(sessionID)
+      try {
+        const dir = (await ctx.session.get({ sessionID }))?.location?.directory
+        if (typeof dir !== "string" || !dir) return false
+        if (owners.size >= MAX_SESSIONS * 4) owners.clear()
+        const answer = mine.has(real(dir))
+        owners.set(sessionID, answer)
+        return answer
+      } catch {
+        return false
+      }
+    }
     const sessions = new Map()
     const windows = new Map()
     // Keep the pre-existing .ai one-shot guard independent of diagnostics capacity.
@@ -195,6 +216,7 @@ export default {
     }
 
     await ctx.session.hook("compaction", async (event) => {
+      if (!(await own(event.sessionID))) return
       if (!(await leanCompaction(ctx, directory))) return
       compactHandoff(event)
       // Unlike the model-written summary, this exact pointer survives deterministically.
@@ -240,8 +262,10 @@ export default {
           if (event.type === "session.deleted") {
             sessions.delete(sessionID)
             told.delete(sessionID)
+            owners.delete(sessionID)
             continue
           }
+          if (!(await own(sessionID))) continue
           const state = stateFor(sessionID)
           if (event.type === "session.compaction.started") {
             const source = state?.requestID === event.data.inputID && state?.requestID
@@ -374,6 +398,7 @@ export default {
     }
 
     await ctx.session.hook("experimental.idle", async ({ sessionID, background }) => {
+      if (!(await own(sessionID))) return
       let session
       try {
         session = await ctx.session.get({ sessionID })

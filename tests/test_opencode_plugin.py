@@ -21,7 +21,7 @@ INIT = REPO / "init_agent.py"
 DRIVER = r"""
 import { pathToFileURL } from "node:url"
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-const [plugin, root] = process.argv.slice(2)
+const [plugin, root, foreignRoot] = process.argv.slice(2)
 import { execSync } from "node:child_process"
 globalThis.__clean = () => execSync(`git -C ${root}/.ai add -A && git -C ${root}/.ai -c user.name=t -c user.email=t@t commit -qm c`)
 const mod = (await import(pathToFileURL(plugin).href)).default
@@ -63,8 +63,12 @@ const cleanup = await mod.setup({
   config: { get: async () => configDocs },
   session: {
     hook: async (name, fn) => { hooks[name] = fn },
-    get: async ({ sessionID }) =>
-      sessionID === "child" ? { parentID: "root" } : {},
+    get: async ({ sessionID }) => {
+      if (sessionID === "lookup_fails") throw new Error("unavailable")
+      if (sessionID === "no_location") return {}
+      const location = { directory: sessionID.startsWith("foreign") ? foreignRoot : root + "/../" + root.split("/").pop() }
+      return sessionID === "child" ? { parentID: "root", location } : { location }
+    },
     list: async ({ parentID, cursor }) => {
       if (listFailed) throw new Error("list unavailable")
       if (cursor) return { data: sessions.filter((s) => s.parentID === "s1") }
@@ -216,6 +220,22 @@ await idle("s1")
 out.failedRequests = requested.filter((r) => r.sessionID === "s1").length
 out.logs = readFileSync(`${root}/.ai/.git/llm-agent-compaction.jsonl`, "utf8").trim().split("\n").map(JSON.parse)
 const logPath = `${root}/.ai/.git/llm-agent-compaction.jsonl`
+// Another project's sessions reach this instance too: no record, no entry.
+const entriesBefore = entries.length
+const logBefore = readFileSync(logPath, "utf8")
+for (const id of ["foreign_1", "lookup_fails", "no_location"]) {
+  await emit("session.compaction.started", { sessionID: id, reason: "manual", inputID: "msg_f" })
+  await emit("session.compaction.ended", { sessionID: id, reason: "manual", text: "## Objective\nx" })
+  await emit("session.compaction.failed", { sessionID: id, reason: "manual", error: { type: "compaction.failed" } })
+  const foreignHook = compaction()
+  foreignHook.sessionID = id
+  await hooks.compaction(foreignHook)
+  if (foreignHook.system.length) out.foreignHookActed = true
+  await hooks["experimental.idle"]({ sessionID: id, background: [] })
+}
+out.foreignQuiet = readFileSync(logPath, "utf8") === logBefore && entries.length === entriesBefore
+await emit("session.compaction.started", { sessionID: "own_after", reason: "manual", inputID: "msg_own" })
+out.ownLogged = readFileSync(logPath, "utf8").includes("own_after")
 writeFileSync(logPath, "x".repeat(262144))
 await emit("session.compaction.failed", { sessionID: "manual", reason: "manual", error: { type: "compaction.failed", message: "PRIVATE_API_KEY" } })
 out.rotated = readFileSync(logPath + ".1", "utf8").length
@@ -304,13 +324,18 @@ def main():
         driver.write_text(DRIVER)
         r = subprocess.run(
             ["node", str(driver),
-             str(root / ".opencode/plugins/llm-agent.js"), str(root)],
+             str(root / ".opencode/plugins/llm-agent.js"), str(root),
+             str(Path(tmp) / "other")],
             capture_output=True, text=True)
         if r.returncode != 0:
             print(f"FAIL: driver exit {r.returncode}: {r.stderr}")
             return 1
         out = json.loads(r.stdout)
 
+    if not out["foreignQuiet"] or out.get("foreignHookActed"):
+        fail("foreign or unresolvable sessions must leave no record, entry or hook change")
+    if not out["ownLogged"]:
+        fail("an own session's compaction event must still be logged")
     if out["hooks"] != ["compaction", "execute.before", "experimental.idle"]:
         fail(f"registered hooks: {out['hooks']}")
     handoff = out["handoff"]

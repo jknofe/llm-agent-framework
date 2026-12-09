@@ -180,7 +180,11 @@ Pass when all hold:
 - each `validation` flag matches the summary as you read it (a `false` flag
   on a section that is there is a validator bug);
 - the entries hold `llm-agent-recovery` with the exact search line, and
-  `llm-agent-handoff` exactly when a flag is `false`, naming those sections.
+  `llm-agent-handoff` exactly when a flag is `false`, naming those sections;
+- across projects (the service shares one plugin instance per project): scaffold
+  a second project, run one short call in it before the compaction, and after it
+  that project's log holds no record of the first project's session and its
+  `.../instructions/entries` for its own session holds no `llm-agent` entry.
 
 A small model may leave out the recovery line or a section; that is the
 model, and the handoff entry is the framework's answer to it. Record the
