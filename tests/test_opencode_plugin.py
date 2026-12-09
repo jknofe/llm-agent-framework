@@ -414,13 +414,8 @@ def main():
         fail(f"checkpoint usage must not trigger compaction: {back}")
     if out["override"] != {"actions": out["after_clean"], "system": []}:
         fail(f"explicit built-in compaction policy must take precedence: {out['override']}")
-    he = out["handoffEntries"]
-    manual = [e for e in he if e[0] == "put"]
-    if (not any(e == ["remove", "llm-agent-handoff"] for e in he)
-            or len(manual) != 2 or "the Objective" not in manual[0][2]
-            or "the history pointer" not in manual[1][2]
-            or "never read it whole" not in manual[1][2]):
-        fail(f"incomplete handoffs must reach the agent as an entry, complete ones clear it: {he}")
+    if out["handoffEntries"]:
+        fail(f"no llm-agent-handoff entry may be written, even on a failed validation: {out['handoffEntries']}")
     if out["mergedRequests"] != 0:
         fail("a global document overriding the scaffold's policy must disable the framework trigger")
     if out["smallRequests"] != 1:
