@@ -447,20 +447,30 @@ here, before the template changes.
   none of it is shipped. Copilot has no verified equivalent. They keep
   reading the hub themselves.
 
-### OpenCode handoffs and diagnostics (section 111)
+### OpenCode handoffs and diagnostics (sections 111-113)
 
-Keep the 150k safe-idle trigger. Ask for current work, including work without
-a task file, and the exact recovery reference. Keep one small transcript
-locator in a keyed session instruction; it is not a codebase summary.
-Validate completed lean handoffs structurally, including manual summaries.
-Use OpenCode's Objective heading and accept an explicit `(none)` for no active
-work; never claim semantic completeness, rewrite history or add a model call.
-Log decisions, admission and actual started, ended and failed events with
-timestamps, IDs, tokens and validation flags only. Omit conversation text and
-provider error messages. Keep bounded rotating logs in Git metadata so they
-cannot dirty `.ai`. Bound session guards; skip new automatic requests at
-capacity rather than evict an in-flight guard. Dispose the observer on unload.
-These APIs apply to OpenCode only; keep the other harnesses unchanged.
+Keep a fixed 150k safe-root-idle trigger with clean `.ai` and no busy
+descendants. OpenCode's native `auto: true` trigger remains the last resort
+near 85% of the input window with the default buffer unset; it may compact
+during work. Keep `background: false` and `keep.tokens: 10000`. Do not scale
+thresholds by model window or query the model catalog. Check session ownership
+at the compaction hook, event loop and root idle; unknown ownership fails
+closed. The server reads the project's own compaction policy, not merged
+config documents; an explicit project policy takes precedence.
+
+Ask for current work, including work without a task file, and the exact
+runnable `opencode session export <id>` recovery reference. Keep one small
+transcript locator in a keyed session instruction; it is not a codebase
+summary. Validate completed lean handoffs structurally, including manual
+summaries. Use OpenCode's Objective heading and accept an explicit `(none)`
+for no active work; never claim semantic completeness, rewrite history or
+add a model call. Log decisions, admission and actual started, ended and
+failed events with timestamps, IDs, tokens and validation flags only. Omit
+conversation text and provider error messages. Keep bounded rotating logs in
+Git metadata so they cannot dirty `.ai`. Bound session guards; skip new
+automatic requests at capacity rather than evict an in-flight guard. Dispose
+the observer on unload. These APIs apply to OpenCode only; keep the other
+harnesses unchanged.
 
 ## What the framework does not claim
 
@@ -569,13 +579,14 @@ With the generated OpenCode compaction profile, the plugin requests a summary
 from 150k input tokens (including cache reads and writes) at a root session's
 idle, with `.ai` clean and no busy descendants. The summary carries the
 current ask, constraints, verified result, next move and a history pointer.
-There is no separate transcript tail or background summary. This profile
-disables OpenCode's own automatic trigger and its overflow retry; manual
-compaction still works. A custom project compaction policy takes precedence
+A 10k verbatim tail survives beside it. Native auto compaction near 85% of
+the input window and overflow retry remain enabled as last resorts, even
+while work is active. A custom project compaction policy takes precedence
 (sections 109 and 110). Other harnesses keep their existing behavior.
-OpenCode's terminal plugin shows a warning at the first root-session step
-at or above 120k with the scaffold profile. It resets after a successful
-compaction and adds no chat turn.
+OpenCode's terminal plugin warns at the first root-session step at or above
+120k when it recognizes the scaffold profile. This warning does not promise
+safe-idle compaction. It resets after a successful compaction and adds no chat
+turn.
 
 Every harness overrides a turn-end block after a few consecutive passes and
 runs hooks only when the repository is the session's working directory, so
@@ -673,11 +684,13 @@ generalized; their evidence carries over unchanged.
 
 ## Version log
 
+v15.7 fix (2026-12-09, restore the fixed safe-idle threshold and runnable
+history pointer without undoing cross-project isolation. See the dated
+correction appended below. No version bump.)
+
 v15.7 (2026-12-08, OpenCode handoffs that point, scale and speak up, section
-113. The recovery pointer searches the history instead of loading it; the
-thresholds have one source and scale to the model window; an incomplete
-handoff reaches the agent as an instruction entry; the server plugin judges
-the effective merged config.)
+113. The subsequent 15.7 fix supersedes window scaling, the extended recovery
+command and merged-config analysis. The ownership guard remains.)
 
 v15.6 (2026-12-08, align and harden OpenCode handoffs, section 112. Use the
 host's Objective heading and recognize explicitly absent active work; keep
@@ -8016,3 +8029,18 @@ host-level paths (`ctx.config.get`, `ctx.model.list` on a live server) are
 covered by fakes only; their fallbacks keep 15.6's behavior when the host
 lacks them.
 
+## 15.7 correction: safe-idle compaction without window scaling (2026-12-09)
+
+Keep 15.6's fixed 150k safe-root-idle trigger alongside OpenCode's native
+`auto: true` last resort (default buffer unset, 10k kept tokens). The 15.7
+window-relative threshold and model catalog query could trigger early on
+small windows and added an unnecessary host dependency. Restore the exact
+runnable `opencode session export <id>` reference; agents may choose how to
+search the export instead of copying a literal `<term>` placeholder. Do not
+interpret merged config documents in the server hook: a project's explicit
+policy is the guard, while a different effective override is an operator
+configuration issue. Retain the per-session directory guard because OpenCode
+can deliver another project's events to the same plugin instance. No model
+call validates semantic fidelity; structural flags and content-free logs
+remain observational. This corrects 15.7 without incrementing the committed
+framework version.

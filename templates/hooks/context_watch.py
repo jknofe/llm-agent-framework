@@ -28,14 +28,10 @@ import json
 import os
 import sys
 
-# The one source of the thresholds (section 113). The terminal plugin
-# (`opencode_compaction_tui.js`) carries a copy, and a test keeps it equal.
-# With the model's input window known, both scale down for small windows:
-# compaction at 65% of the window, the reminder at 50%, never above these.
+# Keep these fixed, including when a model reports a smaller input window.
+# OpenCode's native auto compaction remains the fallback near its limit.
 THRESHOLD = 120_000
 COMPACT_AT = 150_000
-WARN_SHARE = 0.50
-COMPACT_SHARE = 0.65
 TAIL_BYTES = 2_000_000
 
 REMINDER = (
@@ -94,24 +90,16 @@ def main():
         tokens = int(tokens or 0)
     except Exception:
         tokens = 0
-    warn_at, compact_at = THRESHOLD, COMPACT_AT
-    try:
-        window = int(data.get("window") or 0)
-    except (TypeError, ValueError):
-        window = 0
-    if window > 0:
-        warn_at = min(warn_at, int(window * WARN_SHARE))
-        compact_at = min(compact_at, int(window * COMPACT_SHARE))
     out = {}
-    if tokens >= warn_at:
+    if tokens >= THRESHOLD:
         out["hookSpecificOutput"] = {
             "hookEventName": "UserPromptSubmit",
             "additionalContext": REMINDER.format(k=round(tokens / 1000))}
     if opencode:
-        reason = ai_status(data.get("cwd")) if tokens >= compact_at else "below_threshold"
+        reason = ai_status(data.get("cwd")) if tokens >= COMPACT_AT else "below_threshold"
         out["compact"] = reason == "eligible"
         out["compact_reason"] = reason
-        out["compact_at"] = compact_at
+        out["compact_at"] = COMPACT_AT
     print(json.dumps(out))
 
 
