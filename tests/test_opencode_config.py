@@ -50,8 +50,8 @@ def main():
     check(d.get("experimental") == {"subagent_depth": 2},
           f"fresh: subagent_depth is 2: {d.get('experimental')}")
     check(d.get("permissions"), "fresh: permissions still there")
-    check(d.get("compaction") == {"auto": False, "background": False, "keep": {"tokens": 0}},
-          "fresh: the framework owns the only automatic trigger with no verbatim tail")
+    check(d.get("compaction") == {"auto": True, "background": False, "keep": {"tokens": 10000}},
+          "fresh: OpenCode's trigger stays as the safety net, with a short verbatim tail")
 
     def reinit(value, extra=None):
         data = json.loads(f.read_text(encoding="utf-8"))
@@ -110,8 +110,15 @@ def main():
     buffer = reinit([".ai/notes.md"], {"compaction": {"buffer": "25%"}})
     check(buffer["compaction"] == {"buffer": "25%"}, "a buffer alone is a custom threshold")
     partial = reinit([".ai/notes.md"], {"compaction": {"keep": {}}})
-    check(partial["compaction"] == {"auto": False, "background": False, "keep": {"tokens": 0}},
+    check(partial["compaction"] == {"auto": True, "background": False, "keep": {"tokens": 10000}},
           "add the framework profile without discarding compatible customization")
+    legacy = reinit([".ai/notes.md"], {"compaction": {"auto": False,
+                     "background": False, "keep": {"tokens": 0}}})
+    check(legacy["compaction"] == {"auto": True, "background": False, "keep": {"tokens": 10000}},
+          "15.4/15.5's block is the framework's and is replaced, not kept as custom")
+    off = reinit([".ai/notes.md"], {"compaction": {"auto": False}})
+    check(off["compaction"] == {"auto": False},
+          "a project that turned OpenCode's trigger off itself keeps that policy")
     for low_exp in ({"todo": True, "subagent_depth": 1},
                     {"todo": True, "subagent_depth": True},
                     {"todo": True}):

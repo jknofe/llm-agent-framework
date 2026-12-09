@@ -10,6 +10,7 @@ transcript parsing (the last assistant usage counts, cache included) and
 that bad input fails open.
 """
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -38,7 +39,23 @@ def check(cond, msg):
 
 
 def main():
-    check(run(json.dumps({"context_tokens": 119_999})) == {}, "below threshold passes")
+    out = run(json.dumps({"context_tokens": 119_999}))
+    check(not text(out) and out.get("compact") is False
+          and out.get("compact_at") == 150_000, f"below threshold: no reminder: {out}")
+    # Model windows never lower the safe-idle threshold; OpenCode auto is fallback.
+    out = run(json.dumps({"context_tokens": 70_000, "window": 128_000}))
+    check(not text(out) and out.get("compact") is False and out.get("compact_at") == 150_000,
+          f"128k window: no early reminder or compaction: {out}")
+    out = run(json.dumps({"context_tokens": 130_000, "window": 1_000_000}))
+    check(out.get("compact_at") == 150_000, f"1M window: the 150k cap holds: {out}")
+    # One source: the terminal plugin's copy equals the script's thresholds.
+    tui = (REPO / "templates/hooks/opencode_compaction_tui.js").read_text()
+    src = HOOK.read_text()
+    for name, js in (("THRESHOLD", "WARN_AT"), ("COMPACT_AT", "COMPACT_AT")):
+        py_v = re.search(rf"^{name} = ([\d_]+)", src, re.M).group(1)
+        js_v = re.search(rf"^const {js} = ([\d_]+)", tui, re.M).group(1)
+        check(py_v.replace("_", "") == js_v.replace("_", ""),
+              f"terminal plugin {js} {js_v} != script {name} {py_v}")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / ".ai").mkdir()
