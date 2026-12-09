@@ -20,6 +20,7 @@ INIT = REPO / "init_agent.py"
 
 DRIVER = r"""
 import { pathToFileURL } from "node:url"
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 const [plugin, root] = process.argv.slice(2)
 import { execSync } from "node:child_process"
 globalThis.__clean = () => execSync(`git -C ${root}/.ai add -A && git -C ${root}/.ai -c user.name=t -c user.email=t@t commit -qm c`)
@@ -29,20 +30,52 @@ const synthetic = []
 let sessions = []
 const entries = []
 const actions = []
+const requested = []
+let receive
+let observed
+const emit = async (type, data) => {
+  const done = new Promise((resolve) => { observed = resolve })
+  receive({ value: { type, data, id: "evt_test", created: 1000 }, done: false })
+  await done
+}
+let compactFailed = false
 let ctxTokens = { input: 5, cache: { read: 30000, write: 0 } }
-let ctxAgent = "build"
-await mod.setup({
+let messageID = "msg_1"
+let checkpoint
+let listFailed = false
+let paginated = false
+const cleanup = await mod.setup({
   location: { directory: root },
+  event: { subscribe: ({ signal }) => ({
+    [Symbol.asyncIterator]() { return this },
+    next() {
+      observed?.()
+      return new Promise((resolve) => {
+        receive = resolve
+        signal.onabort = () => resolve({ done: true })
+      })
+    },
+  }) },
   tool: { hook: async (name, fn) => { hooks[name] = fn } },
   session: {
     hook: async (name, fn) => { hooks[name] = fn },
     get: async ({ sessionID }) =>
       sessionID === "child" ? { parentID: "root" } : {},
-    list: async () => ({ data: sessions }),
+    list: async ({ parentID, cursor }) => {
+      if (listFailed) throw new Error("list unavailable")
+      if (cursor) return { data: sessions.filter((s) => s.parentID === "s1") }
+      if (paginated && parentID === "s1") return { data: [], cursor: { next: "page-two" } }
+      return { data: sessions.filter((s) => s.parentID === parentID) }
+    },
     synthetic: async (m) => { synthetic.push(m) },
-    context: async () => [{ type: "user" }, { type: "assistant", agent: ctxAgent, tokens: ctxTokens }, { type: "user" }],
-    switchAgent: async ({ agent }) => { actions.push(["agent", agent]) },
-    compact: async () => { actions.push(["compact"]) },
+    context: async () => [{ type: "user" }, { type: "assistant", id: messageID, tokens: ctxTokens },
+      ...(checkpoint ? [checkpoint] : [])],
+    compact: async (input) => {
+      requested.push(input)
+      actions.push(["compact"])
+      if (compactFailed) throw new Error("private-provider-error")
+      return { id: input.id }
+    },
     instructions: { entry: {
       put: async (e) => { entries.push(["put", e.key, e.value]) },
       remove: async (e) => { entries.push(["remove", e.key]) },
@@ -50,6 +83,12 @@ await mod.setup({
   },
 })
 const out = { hooks: Object.keys(hooks).sort() }
+const compaction = () => ({ sessionID: "ses_full_history", system: [], messages: [],
+  options: { maxTokens: 32000 }, tools: { read: {} } })
+const handoff = compaction()
+await hooks.compaction(handoff)
+out.handoff = handoff
+out.recovery = entries.splice(0)
 const shell = async (command) => {
   try {
     await hooks["execute.before"]({ tool: "shell", input: { command } })
@@ -71,6 +110,9 @@ sessions = [
   { id: "g1", parentID: "c1", time: { busy: 25 } },
 ]
 out.grandchild_busy = await idle("s1")
+paginated = true
+out.paginated_busy = await idle("s1")
+paginated = false
 sessions = [
   { id: "s1", time: { busy: 10 } },
   { id: "c1", parentID: "s1", time: { busy: 12, idle: 20 } },
@@ -93,14 +135,112 @@ ctxTokens = { input: 10, cache: { read: 150000, write: 20000 } }
 await idle("s1")
 out.dirty_big = actions.slice()
 globalThis.__clean()
+ctxTokens = { input: 3, cache: { read: 140000, write: 9996 } }
+await idle("s1")
+out.below = actions.slice()
+ctxTokens.cache.write++
+await idle("child")
+await idle("s1", [{}])
+sessions[2].time.idle = 0
+paginated = true
+await idle("s1")
+out.busyBig = actions.slice()
+paginated = false
+sessions[2].time.idle = 30
+listFailed = true
+await idle("s1")
+out.unknownDescendants = actions.slice()
+listFailed = false
 await idle("s1")
 out.after_clean = actions.slice()
 await idle("s1")
+await idle("s1")
 out.guard = actions.slice()
-// The compacted session is small: entry removed, switched back to build.
-ctxTokens = { input: 10, cache: { read: 30000, write: 0 } }
+await emit("session.compaction.started", { sessionID: "s1", reason: "manual", inputID: requested.at(-1).id })
+const valid = "## Goal\n- Current change\n## Work State\n### Active\n- Implement it\n## Next Move\n1. Test it\n## Relevant Files\n- Full history (read-only): `opencode session export s1`"
+await emit("session.compaction.ended", { sessionID: "s1", reason: "manual", text: valid, tokens: { input: 150000 } })
+await emit("session.compaction.started", { sessionID: "manual", reason: "manual", inputID: "msg_manual" })
+await emit("session.compaction.ended", { sessionID: "manual", reason: "manual", text: "## Relevant Files\n- Full history (read-only): `opencode session export WRONG`\n## Goal\n(none)\n## Work State\n### Active\n\n## Next Move\n[placeholder]" })
+await emit("session.compaction.started", { sessionID: "manual", reason: "manual", inputID: "msg_failure" })
+await emit("session.compaction.failed", { sessionID: "manual", reason: "manual", error: { type: "compaction.failed", message: "PRIVATE_API_KEY" } })
+await emit("session.compaction.ended", { sessionID: "native", reason: "manual", text: "PRIVATE_SUMMARY", native: { messages: [] } })
+out.logs = readFileSync(`${root}/.ai/.git/llm-agent-compaction.jsonl`, "utf8").trim().split("\n").map(JSON.parse)
+out.aiCleanAfterLogs = execSync(`git -C ${root}/.ai status --porcelain`, { encoding: "utf8" })
+checkpoint = { type: "compaction", status: "completed", tokens: ctxTokens }
 await idle("s1")
 out.back = { entries: entries.slice(), actions: actions.slice() }
+const configPath = `${root}/.opencode/opencode.json`
+const config = JSON.parse(readFileSync(configPath, "utf8"))
+config.compaction.auto = true
+writeFileSync(configPath, JSON.stringify(config))
+checkpoint = undefined
+messageID = "msg_2"
+await idle("s1")
+const override = compaction()
+await hooks.compaction(override)
+out.override = { actions: actions.slice(), system: override.system }
+await emit("session.compaction.ended", { sessionID: "custom", reason: "manual", text: "PRIVATE_CUSTOM" })
+config.compaction.auto = false
+writeFileSync(configPath, JSON.stringify(config))
+messageID = "msg_failed"
+compactFailed = true
+await idle("s1")
+await idle("s1")
+out.failedRequests = requested.filter((r) => r.sessionID === "s1").length
+out.logs = readFileSync(`${root}/.ai/.git/llm-agent-compaction.jsonl`, "utf8").trim().split("\n").map(JSON.parse)
+const logPath = `${root}/.ai/.git/llm-agent-compaction.jsonl`
+writeFileSync(logPath, "x".repeat(262144))
+await emit("session.compaction.failed", { sessionID: "manual", reason: "manual", error: { type: "compaction.failed", message: "PRIVATE_API_KEY" } })
+out.rotated = readFileSync(logPath + ".1", "utf8").length
+for (let i = 0; i < 260; i++) {
+  await emit("session.compaction.started", { sessionID: `capacity_${i}`, reason: "manual", inputID: `msg_cap_${i}` })
+}
+const beforeCapacity = requested.length
+await idle("overflow")
+await idle("overflow")
+out.capacityRequests = requested.length - beforeCapacity
+out.capacityLogs = readFileSync(logPath, "utf8").trim().split("\n").map(JSON.parse).filter((r) => r.event === "state_capacity").length
+renameSync(logPath, logPath + ".test")
+mkdirSync(logPath)
+await emit("session.deleted", { sessionID: "capacity_0" })
+await idle("overflow")
+out.releasedRequests = requested.length - beforeCapacity
+cleanup()
+
+const tui = (await import(new URL("./llm-agent-alert/tui.js", pathToFileURL(plugin)))).default
+const listeners = new Map()
+const toasts = []
+const location = { directory: root }
+const profile = { auto: false, background: false, keep: { tokens: 0 } }
+const document = (info, path = configPath) => ({ type: "document", path, info: { compaction: info } })
+let documents = [document(profile)]
+const stop = tui.setup({
+  client: { config: { get: async ({ location: requested }) => {
+    if (requested !== location) throw new Error("wrong session location")
+    return documents
+  } } },
+  data: {
+    on: (name, callback) => { listeners.set(name, callback); return () => listeners.delete(name) },
+    session: { get: (id) => id === "unknown" ? undefined : { location, parentID: id === "child" ? "s1" : undefined } },
+  },
+  ui: { toast: { show: (toast) => toasts.push(toast) } },
+})
+const step = (sessionID, total) => listeners.get("session.step.ended")({
+  data: { sessionID, tokens: { input: 3, cache: { read: 110000, write: total - 110003 } } },
+})
+await step("s1", 119999)
+await step("unknown", 130000)
+await step("child", 130000)
+await Promise.all([step("s1", 120000), step("s1", 130000)])
+await step("s1", 150000)
+listeners.get("session.compaction.ended")({ data: { sessionID: "s1" } })
+await step("s1", 151000)
+documents = [document(profile), document({ auto: true }, "/different/opencode.json")]
+await step("custom", 130000)
+documents = [document(profile, "/global/opencode.json")]
+await step("unscaffolded", 130000)
+stop()
+out.alert = { toasts, listeners: listeners.size }
 console.log(JSON.stringify(out))
 """
 
@@ -142,8 +282,38 @@ def main():
             return 1
         out = json.loads(r.stdout)
 
-    if out["hooks"] != ["execute.before", "experimental.idle"]:
+    if out["hooks"] != ["compaction", "execute.before", "experimental.idle"]:
         fail(f"registered hooks: {out['hooks']}")
+    handoff = out["handoff"]
+    prompt = handoff["system"][0]["text"]
+    if ("opencode session export ses_full_history" not in prompt
+            or "## Relevant Files" not in prompt or "latest substantive user ask" not in prompt
+            or handoff["messages"] != [{"role": "user", "content": handoff["system"]}]
+            or handoff["options"] != {"maxTokens": 32000} or "result" in handoff):
+        fail(f"lean prompt should augment the native summary request: {handoff}")
+    if out["recovery"] != [["put", "llm-agent-recovery", "- Full history (read-only): `opencode session export ses_full_history`"]]:
+        fail(f"exact recovery entry missing: {out['recovery']}")
+    logs = out["logs"]
+    reasons = {r.get("reason") for r in logs if r["event"] == "decision"}
+    if not {"background_busy", "descendants_busy", "descendants_unknown", "ai_dirty", "eligible", "no_assistant", "custom_policy"} <= reasons:
+        fail(f"missing decision reasons: {reasons}")
+    ended = [r for r in logs if r["event"] == "ended"]
+    if (ended[0]["source"] != "framework" or not all(ended[0]["validation"][k] for k in ("recovery", "goal", "workState", "active", "nextMove"))
+            or ended[0]["validation"]["semantics"] != "not_checked"):
+        fail(f"framework outcome not validated: {ended[0]}")
+    if ended[1]["source"] != "unattributed_manual" or any(ended[1]["validation"][k] for k in ("recovery", "goal", "workState", "active", "nextMove")):
+        fail(f"malformed manual handoff not rejected: {ended[1]}")
+    if ended[2]["validation"] != {"semantics": "native_checkpoint_not_checked"}:
+        fail(f"native checkpoint incorrectly validated: {ended[2]}")
+    if ended[3]["validation"] != {"semantics": "custom_policy_not_checked"}:
+        fail(f"custom policy incorrectly validated: {ended[3]}")
+    if (out["aiCleanAfterLogs"] or out["rotated"] != 262144 or out["failedRequests"] != 2
+            or "PRIVATE" in json.dumps(logs) or "private-provider-error" in json.dumps(logs)
+            or any("timestamp" not in r for r in logs)
+            or sum(r["event"] == "request_failed" for r in logs) != 1):
+        fail("logs dirty .ai, leak content, lack timestamps/rotation, or retry a failed request")
+    if out["capacityRequests"] != 0 or out["capacityLogs"] != 1 or out["releasedRequests"] != 1:
+        fail("session capacity displaced a guard or spammed idle diagnostics")
     if out["harmless"] is not None:
         fail(f"git status was blocked: {out['harmless']}")
     if "co-author" not in (out["coauthor"] or ""):
@@ -154,7 +324,7 @@ def main():
         fail("a sub-agent's idle was told about .ai")
     if out["waiting"] != 0:
         fail("a session waiting on background work was told about .ai")
-    if out["grandchild_busy"] != 0:
+    if out["grandchild_busy"] != 0 or out["paginated_busy"] != 0:
         fail("a root session with a busy grandchild reviewer was told about .ai")
     if out["first"] != 1 or "notes.md" not in out["text"]:
         fail(f"dirty .ai: {out['first']} message(s), text {out['text']!r}")
@@ -174,13 +344,24 @@ def main():
         fail("a sub-agent's idle was acted on")
     if out["dirty_big"] != []:
         fail(f"compacted with uncommitted .ai: {out['dirty_big']}")
+    if out["below"] or out["busyBig"] or out["unknownDescendants"]:
+        fail("compacted below 150k, with active work, or without verifying descendants")
     if out["after_clean"] != [["compact"]]:
-        fail(f"170k with clean .ai: want one compaction, got {out['after_clean']}")
+        fail(f"150k with clean .ai: want one compaction, got {out['after_clean']}")
     if out["guard"] != out["after_clean"]:
         fail(f"the idle after a compaction acted on the stale size: {out['guard']}")
     back = out["back"]
-    if back["entries"][-1] != ["remove", "llm-agent-context"] or any(a[0] == "agent" for a in back["actions"]):
-        fail(f"small again: want the entry removed and no agent switch, got {back}")
+    if back["entries"][-1] != ["remove", "llm-agent-context"] or back["actions"] != out["after_clean"]:
+        fail(f"checkpoint usage must not trigger compaction: {back}")
+    if out["override"] != {"actions": out["after_clean"], "system": []}:
+        fail(f"explicit built-in compaction policy must take precedence: {out['override']}")
+    alert = out["alert"]
+    toasts = alert["toasts"]
+    if (len(toasts) != 2 or alert["listeners"] != 0
+            or any(t["sessionID"] != "s1" or t["variant"] != "warning" for t in toasts)
+            or not toasts[0]["message"].startswith("120k input tokens")
+            or "threshold is reached" not in toasts[1]["message"]):
+        fail(f"TUI warns once per compaction cycle for a scaffolded root session: {alert}")
     for msg in failures:
         print(f"FAIL: {msg}")
     if not failures:

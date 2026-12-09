@@ -123,7 +123,7 @@ def render_update_body(harness: str, arg: str) -> str:
             "       says otherwise. Settle it with the orphan test below rather\n"
             "       than assuming either way.\n")
         verify_extra = (
-            f"   - `{OPENCODE_DIR}/opencode.json` parses as JSON, and the two\n"
+            f"   - `{OPENCODE_DIR}/opencode.json` parses as JSON, and the\n"
             f"     scripts under `{OPENCODE_DIR}/hooks/` that\n"
             f"     `{OPENCODE_DIR}/plugins/llm-agent.js` runs exist.\n")
     else:
@@ -175,6 +175,17 @@ def render_update_body(harness: str, arg: str) -> str:
         "     finding intact.\n"
         "   - Moved or renamed directories: `git mv` inside `.ai` so the notes\n"
         "     history survives the move.\n")
+    if harness == "opencode":
+        migrate += (
+            f"   - Framework 15.4 adds lean `compaction` defaults in `{OPENCODE_DIR}/opencode.json`.\n"
+            "     Compare the pre-update backup to the reference. Fill missing fields\n"
+            "     from the reference, including `keep.tokens`. If the project set\n"
+            "     `buffer` or an explicit `auto`, `background` or `keep.tokens` that\n"
+            "     differs, keep the whole project block and report that its policy\n"
+            "     takes precedence. Preserve all other keys. If a separate project\n"
+            "     config already sets a compaction policy, do not add a competing\n"
+            "     block over it. Keep unrelated plugins and user hooks; report any\n"
+            "     other compaction hook or higher-priority setting that could conflict.\n")
 
     return render.fill("skills/bodies/update.md",
                        arg=arg,
@@ -396,6 +407,9 @@ def render_copilot_agent(which: str) -> str:
 def render_opencode_plugin() -> str:
     return render.load("hooks/opencode_plugin.js")
 
+def render_opencode_compaction_tui() -> str:
+    return render.load("hooks/opencode_compaction_tui.js")
+
 def render_hook_ai_repo_clean() -> str:
     return render.load("hooks/ai_repo_clean.py")
 
@@ -565,6 +579,8 @@ def render_opencode_config() -> str:
     # and depth 2 so `worker` can spawn `reviewer` (section 101).
     return json.dumps({"permissions": rules,
                        "instructions": [NOTES_INSTRUCTION],
+                       "compaction": {"auto": False, "background": False,
+                                      "keep": {"tokens": 0}},
                        "experimental": {
                            "subagent_depth": OPENCODE_SUBAGENT_DEPTH}},
                       indent=2) + "\n"
