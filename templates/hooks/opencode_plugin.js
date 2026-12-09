@@ -176,7 +176,7 @@ export default {
     const log = compactionLog(directory)
     // One OpenCode service loads one plugin instance per project directory and
     // sends it every session's events and hooks; act only on sessions whose
-    // location is this project (section 114). A failed lookup is not cached.
+    // location is this project (section 113). A failed lookup is not cached.
     const real = (dir) => {
       try { return realpathSync(dir) } catch { return resolve(dir) }
     }
