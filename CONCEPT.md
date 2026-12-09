@@ -7982,6 +7982,32 @@ with the exact search line, and `llm-agent-handoff` naming the missing history
 pointer. The live host's config, compaction hook, event stream and
 instruction entries all behaved as the fake host assumes.
 
+**Found by a benchmark, fixed in 15.7 (2026-12-09).** OpenCode 2.4.6 runs one
+shared background service; `opencode run`, `opencode api` and the TUIs go
+through it, and it keeps one plugin instance per project directory loaded.
+Every instance received every session's events and hooks and acted on all of
+them: in one benchmark clone the compaction log held 9 records of its own
+session and 8 of other sessions, and six sessions of projects on 15.3 carried
+an `llm-agent-handoff` entry written by 15.7 instances. The server plugin now
+acts only on sessions whose `ctx.session.get({ sessionID }).location.directory`
+resolves (real path, so macOS `/tmp` equals `/private/tmp`) to its own
+directory: the event loop, the `compaction` hook and the idle hook all ask
+first, and a failed lookup does nothing for that session, no record and no
+entry. The answer is cached per session in a bounded map apart from the
+per-session state, so foreign sessions never take its 256 slots from own
+ones; a sub-agent session lives in its parent's directory and counts as own.
+The terminal plugin is unaffected: it reacts to its own TUI's data store, which
+holds only that project's sessions. `test_opencode_plugin.py` adds a foreign
+session, a failed lookup and a session without location (no record, no entry,
+no hook change) next to an own session that still logs; it fails on 15.7
+without the guard.
+
+**Checked live** (2026-12-09, OpenCode 2.4.6, `claude-agent/haiku`): two fresh
+scaffolds A and B, one short run in each, one manual compaction of B's
+session. B's log held `started` and `ended` for B's session; A's log held only
+its own `decision` record, nothing of B's session; A's instruction entries
+were empty while B's held `llm-agent-recovery` and `llm-agent-handoff`.
+
 **Not measured.** As with 15.4-15.6, no token A/B against `foxtrot` yet. The
 host-level paths (`ctx.config.get`, `ctx.model.list` on a live server) are
 covered by fakes only; their fallbacks keep 15.6's behavior when the host
