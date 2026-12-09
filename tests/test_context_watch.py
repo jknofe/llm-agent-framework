@@ -42,10 +42,10 @@ def main():
     out = run(json.dumps({"context_tokens": 119_999}))
     check(not text(out) and out.get("compact") is False
           and out.get("compact_at") == 150_000, f"below threshold: no reminder: {out}")
-    # Small windows scale both thresholds down (section 113).
+    # Model windows never lower the safe-idle threshold; OpenCode auto is fallback.
     out = run(json.dumps({"context_tokens": 70_000, "window": 128_000}))
-    check("70k" in text(out) and out.get("compact_at") == 83_200,
-          f"128k window: reminder from 64k, compaction from 83.2k: {out}")
+    check(not text(out) and out.get("compact") is False and out.get("compact_at") == 150_000,
+          f"128k window: no early reminder or compaction: {out}")
     out = run(json.dumps({"context_tokens": 130_000, "window": 1_000_000}))
     check(out.get("compact_at") == 150_000, f"1M window: the 150k cap holds: {out}")
     # One source: the terminal plugin's copy equals the script's thresholds.

@@ -27,29 +27,7 @@ const frameworkPolicy = (c) => c !== undefined && c !== null && c.buffer === und
   && c.background === false
   && ((c.auto !== false && c.keep?.tokens === TAIL) || (c.auto === false && c.keep?.tokens === 0))
 
-// Judge the effective policy, as the terminal plugin does: the scaffold's own
-// file must hold the framework block, and no other config document (global,
-// managed, a second project file) may override it. Hosts without config
-// documents fall back to the scaffold's file alone.
-async function leanCompaction(ctx, directory) {
-  try {
-    const entries = await ctx.config?.get?.({ location: ctx.location })
-    if (Array.isArray(entries)) {
-      const merged = {}
-      let scaffold = false
-      for (const { type, path, info } of entries) {
-        if (type !== "document" || !info?.compaction) continue
-        const { keep, ...settings } = info.compaction
-        Object.assign(merged, settings)
-        if (keep !== undefined) merged.keep = keep
-        if (path?.replaceAll("\\", "/").endsWith("/.opencode/opencode.json")
-            && frameworkPolicy(info.compaction)) scaffold = true
-      }
-      return scaffold && frameworkPolicy(merged)
-    }
-  } catch {
-    // Fall through to the scaffold's file.
-  }
+function leanCompaction(directory) {
   try {
     const { compaction } = JSON.parse(readFileSync(join(directory, ".opencode/opencode.json"), "utf8"))
     return frameworkPolicy(compaction)
@@ -58,29 +36,7 @@ async function leanCompaction(ctx, directory) {
   }
 }
 
-// The model's input window: its input limit, capped at its context limit.
-async function windowOf(ctx, model, cache) {
-  if (!model?.providerID || !model?.id) return undefined
-  const key = model.providerID + "/" + model.id
-  if (cache.has(key)) return cache.get(key)
-  let window
-  try {
-    const listed = await ctx.model?.list?.()
-    const items = Array.isArray(listed) ? listed : listed?.data ?? []
-    const info = items.find((m) => m.providerID === model.providerID && m.id === model.id)
-    const limits = [info?.limit?.input, info?.limit?.context].filter((n) => n > 0)
-    window = limits.length ? Math.min(...limits) : undefined
-  } catch {
-    window = undefined
-  }
-  cache.set(key, window)
-  return window
-}
-
-// Large: hundreds of thousands of tokens. Search it; reading it whole would
-// undo the compaction (section 113).
-const recoveryLine = (sessionID) => "- Full history (read-only, large; search it, never read it whole): `opencode session export "
-  + sessionID + " | grep -n -i <term>`"
+const recoveryLine = (sessionID) => "- Full history (read-only): `opencode session export " + sessionID + "`"
 
 function compactHandoff(event) {
   const instruction = [
@@ -196,7 +152,6 @@ export default {
       }
     }
     const sessions = new Map()
-    const windows = new Map()
     // Keep the pre-existing .ai one-shot guard independent of diagnostics capacity.
     const told = new Set()
     let capacityLogged = false
@@ -217,7 +172,7 @@ export default {
 
     await ctx.session.hook("compaction", async (event) => {
       if (!(await own(event.sessionID))) return
-      if (!(await leanCompaction(ctx, directory))) return
+      if (!leanCompaction(directory)) return
       compactHandoff(event)
       // Unlike the model-written summary, this exact pointer survives deterministically.
       try {
@@ -263,7 +218,7 @@ export default {
               tokens: event.data.tokens,
             }
             if (event.type.endsWith(".ended")) {
-              record.validation = !(await leanCompaction(ctx, directory))
+              record.validation = !leanCompaction(directory)
                 ? { semantics: "custom_policy_not_checked" }
                 : event.data.native?.messages !== undefined
                   ? { semantics: "native_checkpoint_not_checked" }
@@ -300,7 +255,6 @@ export default {
       let tokens = 0
       let last
       let checkpoint
-      let window
       try {
         const messages = await ctx.session.context({ sessionID })
         const latest = messages.findLast((m) => (m.type === "assistant" && m.tokens)
@@ -311,11 +265,10 @@ export default {
         checkpoint = messages.slice(index + 1).some((m) => m.type === "compaction")
         const t = last?.tokens ?? {}
         tokens = (t.input ?? 0) + (t.cache?.read ?? 0) + (t.cache?.write ?? 0)
-        window = await windowOf(ctx, last?.model, windows)
       } catch {
         return decision(sessionID, state, "context_failed")
       }
-      const result = run(directory, "context_watch.py", { context_tokens: tokens, window, cwd: directory })
+      const result = run(directory, "context_watch.py", { context_tokens: tokens, cwd: directory })
       let verdict
       try {
         if (result.status !== 0) throw new Error("hook failed")
@@ -323,14 +276,13 @@ export default {
       } catch {
         return decision(sessionID, state, "watch_failed", tokens, last?.id)
       }
-      // The threshold is the script's: one source, scaled to the window.
-      const compactAt = verdict.compact_at ?? 150000
+      const compactAt = 150000
       if (tokens >= compactAt && state.threshold !== last?.id) {
         state.threshold = last?.id
         log({ event: "threshold_crossed", sessionID, tokens, compactAt, assistantID: last?.id })
       }
       if (blocker && blocker !== "descendants_unknown") return decision(sessionID, state, blocker, tokens, last?.id)
-      const reason = !(await leanCompaction(ctx, directory)) ? "custom_policy"
+      const reason = !leanCompaction(directory) ? "custom_policy"
         : !last?.id ? "no_assistant"
         : blocker ?? (checkpoint ? "checkpoint_present"
           : state.compacted === last.id ? "already_requested"
